@@ -1,127 +1,202 @@
-To run the backend, you will need:
+Installing the ArchiveBot control node
+======================================
 
-- a Redis 2.8+ server
-- a CouchDB server
-- a Ruby 1.9 installation (use of rvm is suggested)
-- ZeroMQ 4.0.5 (earlier API-compatible versions may work, but they have not been tested)
-- Bundler
-- ExecJS supported runtime (for the dashboard)
-  (see https://github.com/sstephenson/execjs)
+The control node runs the IRC bot, the dashboard, the cogs and the
+plumbing, next to Redis and CouchDB.  You will need:
 
-(Little known fact: ArchiveBot is made to be as hard as possible to set
-up. If you have trouble with these instructions, drop by in IRC for
-help, file an issue, or submit improvements through a pull request. You
-can also take a look at the .travis.yml integration test config file.)
+- Redis 2.8 or newer
+- CouchDB (1.x and later both work)
+- an IRC server to connect to
+- Rust 1.89 or newer and a C compiler, to build ArchiveBot
 
-Quick install, for Debian and Debian-esque systems:
+ArchiveBot itself is a set of self-contained binaries: no Ruby, gems,
+Bundler or ZeroMQ library are needed any more.
+
+(If you have trouble with these instructions, drop by in IRC for help,
+file an issue, or submit improvements through a pull request.  The
+scripts in test/, which the end-to-end test runs, show every component
+started with working options.)
+
+
+1. Build ArchiveBot
+-------------------
+
+On Debian and Debian-esque systems:
 
     sudo apt-get update
-    sudo apt-get install bundler couchdb git tmux
+    sudo apt-get install build-essential git tmux redis-server couchdb
+    curl https://sh.rustup.rs -sSf | sh
     git clone https://github.com/ArchiveTeam/ArchiveBot.git
     cd ArchiveBot
-    git submodule update --init
-    bundle install
+    cargo build --release
 
-Next, install Redis. It is recommended that you build Redis from source (from http://redis.io/); version 2.8 or higher is recommended. On Debian/Ubuntu, you can do this, using version 2.8.17 as an example:
+The programs are now in target/release.  You can copy them anywhere;
+they only need the db/ directory (for the cogs) at run time.  The rest of
+this guide assumes you run them from the repository root, with
+target/release on your PATH:
 
-    apt-get install build-essential tcl8.5
-    wget http://download.redis.io/releases/redis-2.8.17.tar.gz
-    tar xzf redis-2.8.17.tar.gz
-    cd redis-2.8.17
-    make
-    make test
-    sudo make install
+    export PATH="$PWD/target/release:$PATH"
 
-If you also want to set up Redis as a daemonized (always-running) service on your Debian/Ubuntu machine on port 6379, follow up with this:
 
-    cd utils
-    sudo ./install_server.sh
-    (and then hit enter a bunch of times to accept the default values)
+2. Redis
+--------
 
-Next we need to configure CouchDB.  But first, check to make sure it installed correctly and is currently running on your machine:
+Any Redis 2.8 or newer works, including your distribution's package.
+ArchiveBot doesn't support Redis passwords in its URLs, so bind Redis to
+localhost and let crawlers in through SSH tunnels (see INSTALL.pipeline).
+
+Every program takes the Redis URL from --redis or the REDIS_URL
+environment variable, defaulting to redis://localhost:6379/0.
+
+
+3. CouchDB
+----------
+
+Check that CouchDB is running:
 
     curl http://127.0.0.1:5984/
 
-If it's running, you should get back something like this:
-
-    {"couchdb":"Welcome","uuid":"610e43c2778c3be750ad5fff8cadd108","version":"1.5.0","vendor":{"version":"14.04","name":"Ubuntu"}}
-
-Now we need to load up CouchDB with the "archivebot" and "archivebot_logs" databases.  You can do this from the command line with CURL:
+Create the "archivebot" and "archivebot_logs" databases:
 
     curl -X PUT http://127.0.0.1:5984/archivebot
     curl -X PUT http://127.0.0.1:5984/archivebot_logs
 
-If that works, you should get this back as a response each time:
+and upload the design documents:
 
-    {"ok":true}
+    cd db/design_docs
+    for doc in archive_urls ignore_patterns jobs user_agents; do
+      curl -X PUT http://127.0.0.1:5984/archivebot/_design/$doc -d @$doc.json
+    done
+    cd ../..
 
-Now, go to the db/design_docs folder in ArchiveBot (full link: https://github.com/ArchiveTeam/ArchiveBot/tree/master/db/design_docs ).  You might have installed it somewhere like /home/archivebot/ArchiveBot/db/design_docs .  The four design documents in there need to be uploaded to the new archivebot database you just created. You can use CURL or you can use the Futon web interface at http://localhost:5984/_utils/index.html where you can copy and paste the content of the JSON files into new documents manually.  If you want to use CURL instead, do this:
+(On CouchDB 2 and later, add admin credentials to these URLs, e.g.
+http://admin:password@127.0.0.1:5984/archivebot, and pass the same
+credentials to ArchiveBot with --db-credentials USERNAME:PASSWORD.)
 
-    cd /home/archivebot/ArchiveBot/db/design_docs   (or wherever you put your files)
-    curl -X PUT http://127.0.0.1:5984/archivebot/_design/archive_urls -d @archive_urls.json
-    curl -X PUT http://127.0.0.1:5984/archivebot/_design/ignore_patterns -d @ignore_patterns.json
-    curl -X PUT http://127.0.0.1:5984/archivebot/_design/jobs -d @jobs.json
-    curl -X PUT http://127.0.0.1:5984/archivebot/_design/user_agents -d @user_agents.json
+The ignore sets and user agents in db/ are uploaded by the cogs (step 6).
 
-Finally, you're going to need to install an IRC server (until such time as the ArchiveBot code is changed to allow for alternate ways of sending it instructions, such as Twitter).  On Debian/Ubuntu, do this:
 
-    apt-get install ircd-hybrid
-    pico /etc/ircd-hybrid/ircd.conf   (or use nano or vim, or whatever -- edit this file to add passwords and such)
-    sudo /etc/init.d/ircd-hybrid restart
+4. The IRC bot
+--------------
 
-Once that's all in place, run the following:
-
-    redis-server   (unless it's already running -- and make sure that it does not have a password)
-    cd /home/archivebot/ArchiveBot/bot
-    bundle exec ruby bot.rb \
+    archivebot \
       -s 'irc://your-irc-host:6667' \
-      -r 'redis://your-redis-host:6379/0' \
+      -r 'redis://localhost:6379/0' \
+      -d 'http://localhost:5984/archivebot' \
       -c '#archivebot' -n 'YourBot'
 
-The bot should join the IRC channel.
+Use ircs:// for TLS.  -p sets a server password.  The bot should join the
+channel; it reconnects by itself if the connection drops.  Channel
+operators can then start jobs with !archive; see the user's guide in doc/.
 
-You can run the dashboard webapp on the same machine, or a different machine.  From the root of ArchiveBot's repository, run
+archivebot-console inspects jobs from the command line:
 
-    export REDIS_URL=redis://your-redis-host:6379/0
+    archivebot-console job IDENT
+    archivebot-console keys '*_log'
+
+
+5. The dashboard
+----------------
+
+The dashboard shows running jobs and their live logs.  Log entries reach
+it through a ZeroMQ "firehose" published by the plumbing.  You can run
+the dashboard on the control node or on another machine.
+
+In one terminal (on the control node):
+
+    export REDIS_URL=redis://localhost:6379/0
     export UPDATES_CHANNEL=updates
     export FIREHOSE_SOCKET_URL=tcp://127.0.0.1:12345
+    archivebot-plumbing log-firehose --listen
 
-    plumbing/updates-listener | plumbing/log-firehose
-
-In another terminal, run
+In another:
 
     export FIREHOSE_SOCKET_URL=tcp://127.0.0.1:12345
+    archivebot-plumbing firehose-client | \
+      archivebot-dashboard -u http://your-dashboard-host:8080
 
-    plumbing/firehose-client | bundle exec ruby dashboard/app.rb -u http://your-dashboard-host:8080
+(log-firehose --listen replaces the old updates-listener | log-firehose
+pipe; the pipe still works too.)
 
-Configure twitter_conf.json if you want to post Twitter Tweets.
 
-The last part of ArchiveBot is a set of maintenance tasks.  They are currently split between the cogs and plumbing directories; eventually, they will all move to plumbing.
+6. The cogs
+-----------
 
-In cogs:
+The cogs:
 
-1. Configure twitter_conf.json if you want to post Twitter Tweets.
-2. Run the cogs with bundle exec ruby cogs/start.rb.
+- flag jobs whose pipeline has stopped sending heartbeats
+- keep the ignore sets and user agents in CouchDB in sync with db/
+- optionally tweet about jobs
 
-In plumbing:
+Run them with:
 
-1. bundle install (yes, again -- the plumbing currently has its own Gemfile)
-2. export REDIS_URL=redis://your-redis-host:6379/0
-3. export UPDATES_CHANNEL=updates
-4. In separate terminals, tmux panes, or screen sessions, run
-   a. ./analyzer
-   b. ./trimmer > /dev/null
-   c. COUCHDB_URL=http://your-couchdb-url:5984/db-name ./recorder
+    archivebot-cogs --redis redis://localhost:6379/0 \
+      --db http://localhost:5984/archivebot --sync
 
-The trimmer prints all the data it trims to standard output in the form
+--sync uploads every ignore set and user agent once at startup.  After
+that, the cogs upload any file in db/ignore_patterns or db/user_agents
+that changes while they run.
 
-  IDENT JSON
-  IDENT JSON
-  ...
+To tweet, copy config/twitter_conf.example.json, fill in your app's keys
+(it uses the v2 API, POST /2/tweets) and add
+--twitter-config path/to/twitter_conf.json.
 
-For the EFNet ArchiveBot, we redirect it to /dev/null because we currently don't do anything with that data.
 
-To upgrade, run `git pull` and restart all programs.
+7. The plumbing
+---------------
 
-bot.rb, dashboard/app.rb, and cogs/start.rb accept a --help option. Run
-them with --help to see accepted options.
+The plumbing keeps per-job statistics up to date, trims old log entries
+out of Redis and records finished jobs in CouchDB.  Run each of these in
+its own terminal, tmux pane or service:
+
+    export REDIS_URL=redis://localhost:6379/0
+    export UPDATES_CHANNEL=updates
+
+    archivebot-plumbing analyzer
+    archivebot-plumbing trimmer > /dev/null
+    archivebot-plumbing recorder http://localhost:5984/archivebot
+
+The trimmer prints every log entry it trims to standard output, one per
+line, in the form
+
+    IDENT JSON
+
+The EFNet ArchiveBot discards it; keep it if you want job logs.
+
+Every subcommand that ends in -logs or -jobs, plus set-watermarks, reads
+idents on stdin.  That keeps the old pipe style working:
+
+    archivebot-plumbing updates-listener | archivebot-plumbing analyze-logs
+
+Other tools:
+
+    archivebot-plumbing status-report       JSON report of working jobs
+    archivebot-plumbing working-jobs        idents of working jobs
+    archivebot-plumbing recent-logs         recent log entries of jobs
+    archivebot-plumbing reverse-pending     reverse the pending queue
+    archivebot-plumbing archive-url-generator
+                                            find uploaded WARCs on the
+                                            Internet Archive
+
+Every program accepts --help.
+
+
+8. The viewer (optional)
+------------------------
+
+archivebot-viewer is a separate web app for browsing ArchiveBot WARCs
+on the Internet Archive.  It needs no Redis or CouchDB; it keeps an index
+in SQLite:
+
+    archivebot-viewer --host 0.0.0.0 --port 8056 --data-dir viewer-data
+
+Its database is compatible with the one the old Python viewer created.
+
+
+Upgrading
+---------
+
+Run git pull, cargo build --release, and restart all programs.  Pipelines
+can be upgraded independently; see INSTALL.pipeline.
+
+ vim:ts=2:sw=2:tw=72:et

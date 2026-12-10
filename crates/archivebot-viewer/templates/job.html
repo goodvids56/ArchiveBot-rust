@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %} Job {% endblock %}
+
+{% block body %}
+    <p>{{ url or ''}}</p>
+
+    <table>
+        <tr>
+           <th>Filename</th>
+           <th>Size</th>
+           <th>IA Identifier</th>
+        </tr>
+        {% for ia_item_id, filename, size in rows %}
+            <tr>
+                <td>{{ filename }}</td>
+                <td>{{ size }}</td>
+                <td>
+                    <a href="{{ prefix }}item/{{ ia_item_id }}">
+                    {{ ia_item_id }}
+                    </a>
+                </td>
+            </tr>
+        {% endfor %}
+    </table>
+{% endblock %}

@@ -1,0 +1,19 @@
+[package]
+name = "archivebot-bench"
+description = "The Rust side of bench/run.sh: ArchiveBot's hot paths on the benchmark inputs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+archivebot = { path = "../archivebot" }
+archivebot-bot = { path = "../archivebot-bot" }
+base64.workspace = true
+dupespotter = { path = "../dupespotter" }
+hex.workspace = true
+libc = "0.2"
+md-5.workspace = true
+serde_json.workspace = true

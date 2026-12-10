@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %} Items {% endblock %}
+
+{% block body %}
+    <table>
+        <tr>
+            <th>IA Identifier</th>
+        </tr>
+        {% for identifier in identifiers %}
+            <tr>
+                <td><a href="{{ prefix }}item/{{ identifier }}">{{ identifier }}</a></td>
+            </tr>
+        {% endfor %}
+    </table>
+{% endblock %}

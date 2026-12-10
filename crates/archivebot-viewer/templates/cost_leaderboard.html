@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %} Cost Shameboard {% endblock %}
+
+{% block body %}
+<h2>Cost Shameboard</h2>
+
+<table>
+    <tr>
+        <th>Who</th>
+        <th>Size (bytes)</th>
+        <th>Cost (USD)</th>
+    </tr>
+    {% for who, size, cost in results %}
+        <tr>
+            <td>{{ who }}</td>
+            <td class="numeric">{{ size }}</td>
+            <td class="numeric">{{ cost }}</td>
+        </tr>
+    {% endfor %}
+</table>
+
+{% endblock %}

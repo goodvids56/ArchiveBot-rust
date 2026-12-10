@@ -1,0 +1,20 @@
+[package]
+name = "dupespotter"
+description = "Detects duplicate pages by normalizing away volatile content (timestamps, tokens, session IDs)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+md-5.workspace = true
+memchr = "2"
+hex.workspace = true
+percent-encoding.workspace = true
+redb = "2"
+regex.workspace = true
+reqwest = { workspace = true, features = ["blocking"] }
+serde_json.workspace = true
+similar = "2"

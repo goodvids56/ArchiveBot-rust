@@ -1,86 +1,145 @@
-To run the pipeline, you will need:
+Installing an ArchiveBot pipeline (crawler)
+===========================================
 
-- a Python 3.3+ installation
-- Pip (for Python 3.3+)
-- seesaw (automatically installed by Pip)
+A pipeline takes jobs from the control node's Redis, runs wpull on them,
+and moves finished WARCs to a directory, from which an uploader sends
+them on with rsync.  You will need:
+
+- Rust 1.89 or newer and a C compiler, to build ArchiveBot
+- Python 3.6, for wpull
+- wpull 1.1 (installed with pip below)
+- PhantomJS 1.9.8 (wpull uses it for --phantomjs jobs)
 - rsync
-- wpull (automatically installed by Pip)
-- PhantomJS 1.9.8
 
-Quick install, for Debian and Debian-esque systems:
+Why Python 3.6: wpull 1.1 and its trollius dependency use "async" as a
+name, which Python 3.7 made a keyword, so wpull 1.1 doesn't run on
+anything newer.  ArchiveBot's hooks are a compiled extension built for
+Python's stable ABI from 3.6 on.  Most distributions no longer package
+Python 3.6; pyenv (https://github.com/pyenv/pyenv) can build it, and
+needs OpenSSL 1.1 headers to do so.
+
+
+1. Install the dependencies
+---------------------------
+
+On Debian and Debian-esque systems:
 
     sudo apt-get update
-    sudo apt-get install build-essential python3-dev python3-pip \
-      libxml2-dev libxslt-dev zlib1g-dev libssl-dev libsqlite3-dev \
-      libffi-dev git tmux fontconfig-config fonts-dejavu-core \
-      libfontconfig1 libjpeg-turbo8 libjpeg8
+    sudo apt-get install build-essential git tmux rsync \
+      libxml2-dev libxslt-dev zlib1g-dev libsqlite3-dev libffi-dev \
+      fontconfig-config fonts-dejavu-core libfontconfig1
+    curl https://sh.rustup.rs -sSf | sh
 
-(If your distro does not have a recent Python, try deadsnakes ppa for
-Ubuntu or compile it easily with yyuu's pyenv. You may also want to use
-virtualenv to micromanage your Python dependencies.)
+Install Python 3.6 (e.g. pyenv install 3.6.15) and PhantomJS 1.9.8.
+The pipeline looks for phantomjs on your PATH, then in the pipeline
+directory and its parent.
 
-Set up a dedicated account:
 
-  adduser archivebot
+2. Set up a dedicated account
+-----------------------------
+
+    adduser archivebot
 
 As user archivebot:
 
     ssh-keygen
       [keep hitting Enter]
     cat ~/.ssh/id_rsa.pub
-      [send the public key to yipdw]
-    cd ~/
+      [send the public key to the control node's operator]
     git clone https://github.com/ArchiveTeam/ArchiveBot
     cd ArchiveBot
-    git submodule update --init
-    pip3 install --user -r pipeline/requirements.txt
+    cargo build --release -p archivebot-pipeline
 
-As user archivebot, in first tmux session:
+    python3.6 -m venv ~/wpull-env
+    ~/wpull-env/bin/pip install -r pipeline/requirements.txt
+
+Build the hooks extension and put it next to the hook scripts:
+
+    cargo build --release -p archivebot-wpull --features python
+    cp target/release/libarchivebot_wpull.so pipeline/archivebot_wpull.abi3.so
+
+Check that wpull can load it:
+
+    cd pipeline
+    ~/wpull-env/bin/python -c 'import archivebot_wpull, wpull'
+    cd ..
+
+pipeline/wpull is a small wrapper that starts wpull with "python3" from
+your PATH, so activate the environment (or put ~/wpull-env/bin first on
+PATH) before starting the pipeline.
+
+
+3. Run the pipeline
+-------------------
+
+As user archivebot, in a first tmux session, tunnel to the control
+node's Redis:
 
     ssh -C -L 127.0.0.1:16379:127.0.0.1:6379 \
-      yourusername@archivebot.at.ninjawedding.org -N
+      yourusername@your-control-node -N
 
-As user archivebot, in second tmux session:
+In a second tmux session:
 
-    cd ~/ArchiveBot/pipeline
+    cd ~/ArchiveBot
+    . ~/wpull-env/bin/activate
     mkdir -p ~/warcs4fos
-    export RSYNC_URL=rsync://fos.textfiles.com/archivebot/
+    export RSYNC_URL=rsync://your-staging-host/archivebot/
     export REDIS_URL=redis://127.0.0.1:16379/0
     export FINISHED_WARCS_DIR=$HOME/warcs4fos
-    ~/.local/bin/run-pipeline3 pipeline.py --disable-web-server \
-      --concurrent 2 NAME 2>&1 | \
+    target/release/archivebot-pipeline --pipeline-dir pipeline \
+      --concurrent 2 YOURNICK 2>&1 | \
       tee "pipeline-$(date -u +"%Y-%m-%dT%H_%M_%SZ").log"
 
-Adjust --concurrent as needed.
+Adjust --concurrent as needed.  YOURNICK is shown on the dashboard.
+The pipeline refuses to start outside screen or tmux; set NO_SCREEN=1 to
+override.  Before taking jobs it runs wpull once against a dummy URL to
+check that wpull, the hooks and PhantomJS work (--skip-preflight turns
+that off).
 
-If you want your pipeline to only handle !ao/!archiveonly jobs, run it
-with the AO_ONLY environment variable set:
+If you want your pipeline to only handle !ao/!archiveonly jobs, set the
+AO_ONLY environment variable:
 
-    AO_ONLY=1 ~/.local/bin/run-pipeline3 pipeline.py \
-      --disable-web-server --concurrent 2 NAME
+    AO_ONLY=1 target/release/archivebot-pipeline --pipeline-dir pipeline \
+      --concurrent 2 YOURNICK
 
-or
+Jobs keep their files in pipeline/data while they run (--data-dir to
+change).
 
-    export AO_ONLY=1
-    ~/.local/bin/run-pipeline3 pipeline.py --disable-web-server \
-      --concurrent 2 NAME
 
-As user archivebot, in third tmux session:
+4. Run the uploader
+-------------------
 
-    export RSYNC_URL=rsync://fos.textfiles.com/archivebot/
-    ~/ArchiveBot/uploader/uploader.py $HOME/warcs4fos
+In a third tmux session:
 
-If you start multiple pipelines, you can safely point them to the
-same FINISHED_WARCS_DIR and run just one uploader.
+    export RSYNC_URL=rsync://your-staging-host/archivebot/
+    ~/ArchiveBot/target/release/archivebot-uploader $HOME/warcs4fos
 
-To gracefully stop the pipeline:
+It removes each file once uploaded.  If you start multiple pipelines,
+you can point them all to the same FINISHED_WARCS_DIR and run just one
+uploader; several uploaders can also share a directory safely.
+
+
+Stopping
+--------
+
+To gracefully stop the pipeline (it finishes its current jobs first):
 
     touch ~/ArchiveBot/pipeline/STOP
 
-To gracefully stop the uploader, hit ctrl-c in its tmux session.
+Remove the file before starting the pipeline again.  To stop the
+uploader, hit ctrl-c in its tmux session.
 
-To upgrade, run:
 
-    pip3 install --user --upgrade -r pipeline/requirements.txt
+Upgrading
+---------
+
+    cd ~/ArchiveBot
+    git pull
+    cargo build --release -p archivebot-pipeline
+    cargo build --release -p archivebot-wpull --features python
+    cp target/release/libarchivebot_wpull.so pipeline/archivebot_wpull.abi3.so
+    ~/wpull-env/bin/pip install --upgrade -r pipeline/requirements.txt
+
+then stop the pipeline with the STOP file and start it again.
 
  vim:ts=2:sw=2:tw=72:et

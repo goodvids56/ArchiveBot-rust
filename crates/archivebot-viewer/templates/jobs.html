@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %} Jobs {% endblock %}
+
+{% block body %}
+    <p>
+    {% for char in '0123456789abcdefghijklmnopqrstuvwxyz' %}
+        <a href="{{ prefix }}jobs/{{ char }}">{{ char }}</a>
+    {% endfor %}
+    </p>
+
+    <table>
+        <tr>
+            <th>Job Identifier</th>
+            <th>Domain</th>
+            <th>URL</th>
+        </tr>
+        {% for identifier, domain, url in rows %}
+            <tr>
+                <td><a href="{{ prefix }}job/{{ identifier }}">{{ identifier }}</a></td>
+                <td>{{ domain }}</td>
+                <td>{{ url or '' }}</td>
+            </tr>
+        {% endfor %}
+    </table>
+{% endblock %}
