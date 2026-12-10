@@ -1,6 +1,9 @@
 # Python packages wpull needs.  The pipeline itself is the Rust program
 # archivebot-pipeline; ArchiveBot's wpull hooks need the archivebot_wpull
 # extension module, built from crates/archivebot-wpull (see INSTALL.pipeline).
+#
+# Install these into Python 3.6: wpull 1.1 and trollius use `async` as a
+# name, which Python 3.7 made a keyword.
 wpull==1.1
 trollius>=1.0.2
 manhole

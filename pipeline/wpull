@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Wrapper script to find a wpull module.
-# Adjust path of Python (3.3, 3.4 etc) as needed.
+# Runs with the python3 on PATH, which must be the Python 3.6 that wpull
+# is installed in (see INSTALL.pipeline).
 
 if __name__ == '__main__':
     # Uncomment below if not installed in Python path.

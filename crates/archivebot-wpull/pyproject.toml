@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "archivebot-wpull"
 description = "ArchiveBot's wpull hooks and dupe spotting"
-requires-python = ">=3.9"
+requires-python = ">=3.6"
 
 [tool.maturin]
 features = ["python"]
