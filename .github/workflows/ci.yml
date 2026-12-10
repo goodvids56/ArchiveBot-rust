@@ -17,11 +17,12 @@ jobs:
         ports:
           - 6379:6379
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@main
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@master
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -35,7 +36,7 @@ jobs:
           cargo build -p archivebot-wpull --features python
           mkdir -p ext
           cp target/debug/libarchivebot_wpull.so ext/archivebot_wpull.abi3.so
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@main
         with:
           python-version: '3.x'
       - name: Smoke-test the Python extension
@@ -44,8 +45,10 @@ jobs:
   msrv:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.89
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@main
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.89'
+      - uses: Swatinem/rust-cache@master
       - name: Check with the minimum supported Rust
         run: cargo check --workspace --all-targets
