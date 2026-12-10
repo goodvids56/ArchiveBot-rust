@@ -1,14 +1,18 @@
+# ArchiveBot's wpull plugin: skips link extraction on duplicate pages, and
+# turns off fsync for wpull's URL table.
+#
+# wpull loads this script with --plugin-script.  Duplicate detection lives in
+# the archivebot_wpull extension module (crates/archivebot-wpull).
+
 import argparse
 import functools
-import hashlib
 import sys
 
 from wpull.database.sqltable import SQLiteURLTable
 from wpull.document.html import HTMLReader
 import wpull.processor.rule
 
-from archivebot.dupespotter.dupes import DupesInMemory, DupesOnDisk
-import archivebot.dupespotter.dupespotter
+import archivebot_wpull
 
 
 class NoFsyncSQLTable(SQLiteURLTable):
@@ -20,29 +24,20 @@ class NoFsyncSQLTable(SQLiteURLTable):
 
 class DupSpottingProcessingRule(wpull.processor.rule.ProcessingRule):
     def __init__(self, *args, **kwargs):
-        self.dupes_db = kwargs.pop('dupes_db', None)
+        self.dupe_spotter = kwargs.pop('dupe_spotter', None)
         super().__init__(*args, **kwargs)
 
     def scrape_document(self, request, response, url_item):
-        if response.body.size() < 30*1024*1024:
-            dupes_db = self.dupes_db
-            body = response.body.content()
-            if HTMLReader.is_response(response):
-                body = archivebot.dupespotter.dupespotter.process_body(body, response.request.url)
-            digest = hashlib.md5(body).digest()
-            if dupes_db is not None:
-                dupe_of = dupes_db.get_old_url(digest)
-            else:
-                dupe_of = None
+        if self.dupe_spotter is not None:
+            dupe_of = self.dupe_spotter.check(
+                response.body.content(), response.request.url,
+                HTMLReader.is_response(response))
             if dupe_of is not None:
-                # Don't extract links from pages we've already seen
-                # to avoid loops that descend a directory endlessly
+                # Don't extract links from pages we've already seen, to avoid
+                # loops that descend a directory endlessly.
                 print("  DUPE {}\n      OF {}".format(response.request.url, dupe_of))
                 sys.stdout.flush()
                 return
-            else:
-                if dupes_db is not None:
-                    dupes_db.set_old_url(digest, response.request.url)
 
         super().scrape_document(request, response, url_item)
 
@@ -56,12 +51,9 @@ arg_parser.add_argument(
 )
 args = arg_parser.parse_args(wpull_plugin.plugin_args.split())
 
-if args.dupes_db == ':memory:':
-    dupes_db = DupesInMemory()
-else:
-    dupes_db = DupesOnDisk(args.dupes_db)
+dupe_spotter = archivebot_wpull.DupeSpotter(args.dupes_db)
 
 wpull_plugin.factory.class_map['URLTableImplementation'] = NoFsyncSQLTable
 wpull_plugin.factory.class_map['ProcessingRule'] = functools.partial(
-    DupSpottingProcessingRule, dupes_db=dupes_db
+    DupSpottingProcessingRule, dupe_spotter=dupe_spotter
 )

@@ -1,0 +1,25 @@
+[package]
+name = "archivebot-wpull"
+description = "ArchiveBot's wpull hooks and dupe spotting, as a Python extension module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "archivebot_wpull"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Builds the Python extension module (`maturin build --features python`).
+python = ["dep:pyo3"]
+
+[dependencies]
+archivebot.workspace = true
+anyhow.workspace = true
+dupespotter.workspace = true
+rand.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+pyo3 = { version = "0.30", optional = true, features = ["abi3-py39", "extension-module"] }
