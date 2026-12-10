@@ -1,0 +1,25 @@
+[package]
+name = "archivebot-plumbing"
+description = "ArchiveBot's log analysis, trimming, recording and firehose tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "archivebot-plumbing"
+path = "src/main.rs"
+
+[dependencies]
+archivebot.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+futures.workspace = true
+redis.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zeromq = "0.7"

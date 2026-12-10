@@ -3,9 +3,9 @@ resolver = "3"
 members = [
     "crates/archivebot",
     "crates/archivebot-bot",
-    # "crates/archivebot-cogs",
-    # "crates/archivebot-dashboard",
-    # "crates/archivebot-plumbing",
+    "crates/archivebot-cogs",
+    "crates/archivebot-dashboard",
+    "crates/archivebot-plumbing",
     # "crates/archivebot-pipeline",
     # "crates/archivebot-wpull",
     # "crates/archivebot-viewer",
@@ -25,14 +25,17 @@ archivebot = { path = "crates/archivebot" }
 dupespotter = { path = "crates/dupespotter" }
 
 anyhow = "1"
+base64 = "0.22"
 axum = { version = "0.8", features = ["ws"] }
 chrono = "0.4"
 clap = { version = "4", features = ["derive", "env"] }
 fancy-regex = "0.14"
 futures = "0.3"
 hex = "0.4"
+hmac = "0.12"
 indexmap = "2"
 md-5 = "0.10"
+notify = "8"
 minijinja = { version = "2", features = ["loader"] }
 percent-encoding = "2"
 rand = "0.9"
