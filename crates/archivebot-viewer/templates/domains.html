@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
-{% block title %} Domains {% end %}
+{% block title %} Domains {% endblock %}
 
 {% block body %}
     <p>
     {% for char in '0123456789abcdefghijklmnopqrstuvwxyz' %}
-        <a href="{{ reverse_url('domains', char) }}">{{ char }}</a>
-    {% end %}
+        <a href="{{ prefix }}domains/{{ char }}">{{ char }}</a>
+    {% endfor %}
     </p>
 
     <table>
@@ -14,8 +14,8 @@
         </tr>
         {% for domain in domains %}
             <tr>
-                <td><a href="{{ reverse_url('domain', url_escape(domain, plus=False)) }}">{{ domain }}</a></td>
+                <td><a href="{{ prefix }}domain/{{ domain | urlencode }}">{{ domain }}</a></td>
             </tr>
-        {% end %}
+        {% endfor %}
     </table>
-{% end %}
+{% endblock %}

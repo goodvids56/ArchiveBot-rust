@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %} Job {% end %}
+{% block title %} Job {% endblock %}
 
 {% block body %}
     <p>{{ url or ''}}</p>
@@ -10,16 +10,16 @@
            <th>Size</th>
            <th>IA Identifier</th>
         </tr>
-        {% for ia_item_id, filename, size in sorted(rows) %}
+        {% for ia_item_id, filename, size in rows %}
             <tr>
                 <td>{{ filename }}</td>
                 <td>{{ size }}</td>
                 <td>
-                    <a href="{{ reverse_url('item', ia_item_id) }}">
+                    <a href="{{ prefix }}item/{{ ia_item_id }}">
                     {{ ia_item_id }}
                     </a>
                 </td>
             </tr>
-        {% end %}
+        {% endfor %}
     </table>
-{% end %}
+{% endblock %}

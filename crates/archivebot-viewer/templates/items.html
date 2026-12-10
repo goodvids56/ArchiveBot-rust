@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %} Items {% end %}
+{% block title %} Items {% endblock %}
 
 {% block body %}
     <table>
@@ -8,8 +8,8 @@
         </tr>
         {% for identifier in identifiers %}
             <tr>
-                <td><a href="{{ reverse_url('item', identifier) }}">{{ identifier }}</a></td>
+                <td><a href="{{ prefix }}item/{{ identifier }}">{{ identifier }}</a></td>
             </tr>
-        {% end %}
+        {% endfor %}
     </table>
-{% end %}
+{% endblock %}

@@ -2,7 +2,7 @@
 <html>
 <head lang="en">
     <meta charset="UTF-8">
-    <title>{% block title %}{% end %} - ArchiveBot Viewer</title>
+    <title>{% block title %}{% endblock %} - ArchiveBot Viewer</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
         html, body {
@@ -37,12 +37,12 @@
 </head>
 <body>
     <nav>
-        <a href="{{ reverse_url('index') }}">Home</a>
+        <a href="{{ prefix }}">Home</a>
     </nav>
     <hr>
     <div id="body_container" role="main">
     {% block body %}
-    {% end %}
+    {% endblock %}
     </div>
     <hr>
     <p>

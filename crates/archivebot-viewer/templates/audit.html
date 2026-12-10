@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %} Audit {% end %}
+{% block title %} Audit {% endblock %}
 
 {% block body %}
 <h2>No JSON</h2>
@@ -11,10 +11,10 @@
     </tr>
     {% for identifier, domain in no_json_items %}
         <tr>
-            <td><a href="{{ reverse_url('job', identifier) }}">{{ identifier }}</a></td>
+            <td><a href="{{ prefix }}job/{{ identifier }}">{{ identifier }}</a></td>
             <td>{{ domain }}</td>
         </tr>
-    {% end %}
+    {% endfor %}
 </table>
 
 <h2>No WARC</h2>
@@ -26,10 +26,10 @@
     </tr>
     {% for identifier, domain in no_warc_items %}
         <tr>
-            <td><a href="{{ reverse_url('job', identifier) }}">{{ identifier }}</a></td>
+            <td><a href="{{ prefix }}job/{{ identifier }}">{{ identifier }}</a></td>
             <td>{{ domain }}</td>
         </tr>
-    {% end %}
+    {% endfor %}
 </table>
 
-{% end %}
+{% endblock %}

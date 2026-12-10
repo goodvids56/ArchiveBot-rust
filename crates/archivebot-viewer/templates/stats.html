@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %} Stats {% end %}
+{% block title %} Stats {% endblock %}
 
 {% block body %}
 <noscript>JavaScript needed for visualization.</noscript>
@@ -13,17 +13,15 @@
 <script type="text/javascript" src="https://www.google.com/jsapi"></script>
 <script type="text/javascript">
 function getData() {
-    {% set total = 0 %}
     var data = google.visualization.arrayToDataTable([
         ['Day', 'Size (mebibytes)', 'Size (mebibytes)'],
-    {% for date, size in daily_stats %}
-        {% set total+= size %}
+    {% for row in daily_stats %}
         [
-            new Date({{ date.year }}, {{ date.month - 1 }}, {{ date.day }}),
-            {{ size / 1024 ** 2 }},
-            {{ total / 1024 ** 2 }}
+            new Date({{ row.year }}, {{ row.month0 }}, {{ row.day }}),
+            {{ row.size_mib }},
+            {{ row.total_mib }}
         ],
-    {% end %}
+    {% endfor %}
     ]);
     return data;
 }
@@ -104,4 +102,4 @@ function drawCharts() {
 google.load("visualization", "1", {packages:["controls"]});
 google.setOnLoadCallback(drawCharts);
 </script>
-{% end %}
+{% endblock %}

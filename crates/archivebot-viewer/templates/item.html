@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %} Items {% end %}
+{% block title %} Items {% endblock %}
 
 {% block body %}
     <p>
@@ -11,19 +11,19 @@
            <th>Filename</th>
            <th>Size</th>
         </tr>
-        {% for filename, size, job_ident in sorted(rows) %}
+        {% for filename, size, job_ident in rows %}
             <tr>
                 <td>
                     {% if job_ident %}
-                    <a href="{{ reverse_url('job', job_ident) }}">
+                    <a href="{{ prefix }}job/{{ job_ident }}">
                         {{ filename }}
                     </a>
                     {% else %}
                     {{ filename }}
-                    {% end %}
+                    {% endif %}
                 </td>
                 <td class="numeric">{{ size }}</td>
             </tr>
-        {% end %}
+        {% endfor %}
     </table>
-{% end %}
+{% endblock %}

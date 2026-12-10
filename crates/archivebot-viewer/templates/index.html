@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %} Homepage {% endblock %}
+
+{% block body %}
+    <p>Browse an index of the archives.</p>
+    <form method="get" action="{{ prefix }}">
+        <input type="search" name="q" id="form-query" value="{{ q or '' }}">
+        <input type="submit" value="Search">
+    </form>
+    {% if search_results %}
+        {% for result in search_results %}
+            {% if result.result_type == "domain" %}
+                 <a href="{{ prefix }}domain/{{ result.domain | urlencode }}">{{ result.domain }}</a>
+                 <i>{{ result.url or '' }}</i>
+             {% else %}
+                 <a href="{{ prefix }}job/{{ result.job_id }}">{{ result.job_id }}</a>
+                 <i>{{ result.url or result.domain or '' }}</i>
+             {% endif %}
+             <br>
+        {% endfor %}
+        <br>
+    {% endif %}
+    {% if q and not search_results %}
+    <p><em>No search results.</em></p>
+    {% endif %}
+    <br>
+    <a href="{{ prefix }}items/">Items</a><br>
+    <a href="{{ prefix }}jobs/">Jobs</a><br>
+    <a href="{{ prefix }}domains/">Domains</a><br>
+    <a href="{{ prefix }}audit">Audit</a><br>
+    <a href="{{ prefix }}costs">Costs</a><br>
+    <a href="{{ prefix }}stats">Stats</a><br>
+{% endblock %}
