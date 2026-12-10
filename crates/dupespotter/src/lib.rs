@@ -44,11 +44,18 @@ macro_rules! regex {
 }
 
 /// Characters Python's `quote` never escapes.
-const PY_ALWAYS_SAFE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'_').remove(b'.').remove(b'-').remove(b'~');
+const PY_ALWAYS_SAFE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'-')
+    .remove(b'~');
 
 /// Python's `urllib.parse.quote_plus(s)` (nothing extra is safe).
 pub fn quote_plus(s: &str) -> String {
-    s.split(' ').map(|part| utf8_percent_encode(part, PY_ALWAYS_SAFE).to_string()).collect::<Vec<_>>().join("+")
+    s.split(' ')
+        .map(|part| utf8_percent_encode(part, PY_ALWAYS_SAFE).to_string())
+        .collect::<Vec<_>>()
+        .join("+")
 }
 
 /// Python's `urllib.parse.quote(s)` with the default safe character `/`.
@@ -67,7 +74,9 @@ pub fn lower_escapes(url: &[u8]) -> Vec<u8> {
     if !url.contains(&b'%') {
         return url.to_vec();
     }
-    regex!(r"(%[a-fA-F0-9]{2})").replace_all(url, |c: &regex::bytes::Captures| c[1].to_ascii_lowercase()).into_owned()
+    regex!(r"(%[a-fA-F0-9]{2})")
+        .replace_all(url, |c: &regex::bytes::Captures| c[1].to_ascii_lowercase())
+        .into_owned()
 }
 
 fn replace(body: Vec<u8>, needle: &[u8], with: &[u8]) -> Vec<u8> {
@@ -131,7 +140,9 @@ pub fn split_path_query(url: &str) -> (&str, &str) {
     if let Some(i) = rest.find(':') {
         if i > 0
             && rest.as_bytes()[0].is_ascii_alphabetic()
-            && rest[..i].bytes().all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c))
+            && rest[..i]
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c))
         {
             rest = &rest[i + 1..];
         }
@@ -190,7 +201,10 @@ pub fn process_body(body: &[u8], url: &str) -> Vec<u8> {
 
     // Drupal generates a "theme_token":"..." inside a JSON blob
     // CloudFlare has a petok:"-1413059798-86400"
-    body = sub(body, regex!(r#"(petok|_token|applicationTime)"?:("[-_A-Za-z0-9\.]+"|[0-9\.]+)"#));
+    body = sub(
+        body,
+        regex!(r#"(petok|_token|applicationTime)"?:("[-_A-Za-z0-9\.]+"|[0-9\.]+)"#),
+    );
 
     // Handle any 10-256 characters of hex or decimal
     // Minimum of 10 to handle UNIX timestamps
@@ -203,21 +217,34 @@ pub fn process_body(body: &[u8], url: &str) -> Vec<u8> {
     body = sub(body, regex!(r#"\b(id|name|class)="[^"]{0,100}[-_]\d+""#));
 
     // Randomized anti-spam mailto: lines
-    body = sub(body, regex!(r#"<a href="mailto:[^"@]{1,100}@[^"]{2,100}">(&#[0-9a-fA-Fx]{2,4};){3,100}</a>"#));
+    body = sub(
+        body,
+        regex!(r#"<a href="mailto:[^"@]{1,100}@[^"]{2,100}">(&#[0-9a-fA-Fx]{2,4};){3,100}</a>"#),
+    );
 
     // Kill twitter and facebook share buttons, no matter what kind of
     // URL they stuffed in there.
     body = sub(body, regex!(r#"<div class="fb-like" data-href=".*?</div>"#));
-    body = sub(body, regex!(r#"<a href="https?://twitter.com/share[^"]{0,4096}" class="twitter-share-button.*?</a>"#));
+    body = sub(
+        body,
+        regex!(
+            r#"<a href="https?://twitter.com/share[^"]{0,4096}" class="twitter-share-button.*?</a>"#
+        ),
+    );
 
     // Drupal puts the current URL here, and the casing doesn't always match
     body = sub(
         body,
-        regex!(r#"<(link rel="(canonical|shortlink|alternate)".{1,1000}?href=|meta property="og:url" content=)"[^"]+" />"#),
+        regex!(
+            r#"<(link rel="(canonical|shortlink|alternate)".{1,1000}?href=|meta property="og:url" content=)"[^"]+" />"#
+        ),
     );
 
     // Spotted on eff.org drupal
-    body = sub(body, regex!(r#"<link href="[^"]+" rel="alternate" hreflang="[^"]+" />"#));
+    body = sub(
+        body,
+        regex!(r#"<link href="[^"]+" rel="alternate" hreflang="[^"]+" />"#),
+    );
 
     // Spotted on http://www.museodelvideojuego.com/ - handles
     // <input type="hidden" name="form_build_id" value="form-ddmhsyCMnpZsHKCQN-l6R1j9EwMT3lHKDI4xXcyFcBA" />
@@ -226,11 +253,19 @@ pub fn process_body(body: &[u8], url: &str) -> Vec<u8> {
     body = sub(body, regex!(r#"<input type="hidden"[^>]{1,16384}?>"#));
 
     // Spotted on http://www.communauteanimalcrossing.fr/
-    body = sub(body, regex!(r#"<param name="flashvars" value="servannee=\d{4}&amp;servmois=\d{1,2}&amp;servjour=\d{1,2}&amp;servheure=\d{1,2}&amp;servminute=\d{1,2}&amp;servseconde=\d{1,2}" />"#));
+    body = sub(
+        body,
+        regex!(
+            r#"<param name="flashvars" value="servannee=\d{4}&amp;servmois=\d{1,2}&amp;servjour=\d{1,2}&amp;servheure=\d{1,2}&amp;servminute=\d{1,2}&amp;servseconde=\d{1,2}" />"#
+        ),
+    );
 
     // vbulletin
     body = sub(body, regex!(r"\(\d+ Viewing\)"));
-    body = sub(body, regex!(r"Currently Active Users</a>: \d+ \(\d+ members and \d+ guests\)"));
+    body = sub(
+        body,
+        regex!(r"Currently Active Users</a>: \d+ \(\d+ members and \d+ guests\)"),
+    );
 
     // v= on http://vstreamers.com/v/images/css/p/videos
     // cb= on megahits.sapo.pt
@@ -241,32 +276,52 @@ pub fn process_body(body: &[u8], url: &str) -> Vec<u8> {
     body = sub(body, regex!(r#"(splinks-|var hash = .|":"?)-?\d+"#));
 
     // Kill newrelic inline script
-    body = sub(body, regex!(r"window\.NREUM\|\|\(NREUM=\{\}\);NREUM\.info=\{.{1,3000}?\}"));
+    body = sub(
+        body,
+        regex!(r"window\.NREUM\|\|\(NREUM=\{\}\);NREUM\.info=\{.{1,3000}?\}"),
+    );
 
     if drupal {
         // Kill entire Drupal settings line
-        body = sub(body, regex!(r"jQuery\.extend\(Drupal.settings, ?\{.{1,40000}?\}\);"));
+        body = sub(
+            body,
+            regex!(r"jQuery\.extend\(Drupal.settings, ?\{.{1,40000}?\}\);"),
+        );
 
         // Drupal generates this class id
         body = sub(body, regex!(r"\bview-dom-id-[0-9a-f]+\b"));
 
         // Drupal sites have randomized sidebar content with these IDs
-        body = sub(body, regex!(r#"<div class="views-field views-field-[-a-z]+">.*"#));
+        body = sub(
+            body,
+            regex!(r#"<div class="views-field views-field-[-a-z]+">.*"#),
+        );
 
         // nsslabs.com has this
-        body = sub(body, regex!(r#"<div class="breadcrumb">.{1,4000}?    </div>"#));
+        body = sub(
+            body,
+            regex!(r#"<div class="breadcrumb">.{1,4000}?    </div>"#),
+        );
 
         // sbs.com.au has generated /css_ filenames
         body = sub(body, regex!(r"/css_[-_A-Za-z0-9]{10,100}\.css"));
 
         // stopbadware.org has some differing autogenerated <style>
-        body = sub(body, regex!(r#"<style type="text/css" media="all">@import url\(.{1,4096}?\);</style>"#));
+        body = sub(
+            body,
+            regex!(r#"<style type="text/css" media="all">@import url\(.{1,4096}?\);</style>"#),
+        );
     }
 
     // Drupal generates <body class="..."> items based on the URL
     // Generated class="" also spotted on non-Drupal www.minutouno.com
     // Duplicate class="" on stopbadware.org
-    body = sub(body, regex!(r#"<(body|div)( id="[^"]+")? class="[^"]+"( class="[^"]+")?( data-src="[^"]{1,2000}")?"#));
+    body = sub(
+        body,
+        regex!(
+            r#"<(body|div)( id="[^"]+")? class="[^"]+"( class="[^"]+")?( data-src="[^"]{1,2000}")?"#
+        ),
+    );
 
     body
 }
@@ -312,19 +367,30 @@ mod tests {
             process_body(a, "http://example.com/calendar/2014/01"),
             process_body(b, "http://example.com/calendar/2014/02")
         );
-        assert_ne!(process_body(a, "http://example.com/x"), process_body(b, "http://example.com/x"));
+        assert_ne!(
+            process_body(a, "http://example.com/x"),
+            process_body(b, "http://example.com/x")
+        );
     }
 
     #[test]
     fn drupal_settings_are_removed() {
-        let a = br#"Drupal <script>jQuery.extend(Drupal.settings, {"theme": "a", "n": 1});</script>"#;
-        let b = br#"Drupal <script>jQuery.extend(Drupal.settings, {"theme": "b", "n": 2});</script>"#;
+        let a =
+            br#"Drupal <script>jQuery.extend(Drupal.settings, {"theme": "a", "n": 1});</script>"#;
+        let b =
+            br#"Drupal <script>jQuery.extend(Drupal.settings, {"theme": "b", "n": 2});</script>"#;
         assert_eq!(process_body(a, "http://x/"), process_body(b, "http://x/"));
     }
 
     #[test]
     fn non_html_is_hashed_raw() {
-        assert_ne!(digest(b"1414141414", "http://x/", false), digest(b"1414149999", "http://x/", false));
-        assert_eq!(digest(b"1414141414", "http://x/", true), digest(b"1414149999", "http://x/", true));
+        assert_ne!(
+            digest(b"1414141414", "http://x/", false),
+            digest(b"1414149999", "http://x/", false)
+        );
+        assert_eq!(
+            digest(b"1414141414", "http://x/", true),
+            digest(b"1414149999", "http://x/", true)
+        );
     }
 }

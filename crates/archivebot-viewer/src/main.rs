@@ -10,7 +10,10 @@ use clap::Parser;
 use tracing::{error, info};
 
 #[derive(Parser)]
-#[command(name = "archivebot-viewer", about = "Browse ArchiveBot's WARCs on the Internet Archive")]
+#[command(
+    name = "archivebot-viewer",
+    about = "Browse ArchiveBot's WARCs on the Internet Archive"
+)]
 struct Opts {
     #[arg(long, default_value = "127.0.0.1")]
     host: String,
@@ -45,7 +48,9 @@ async fn main() -> anyhow::Result<()> {
     let opts = Opts::parse();
     let level = if opts.debug { "debug" } else { "info" };
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| level.into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| level.into()),
+        )
         .init();
 
     let data_dir = match opts.data_dir {
@@ -75,7 +80,11 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    let app = router(AppState { db, templates: Arc::new(templates()), prefix });
+    let app = router(AppState {
+        db,
+        templates: Arc::new(templates()),
+        prefix,
+    });
     let listener = tokio::net::TcpListener::bind((opts.host.as_str(), opts.port)).await?;
     info!("Listening on {} {}", opts.host, opts.port);
     axum::serve(listener, app)

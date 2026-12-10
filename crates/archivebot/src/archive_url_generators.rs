@@ -29,12 +29,17 @@ pub fn parse_time(s: &str) -> Option<DateTime<Utc>> {
     if let Ok(t) = NaiveDateTime::parse_from_str(stripped, "%Y-%m-%d %H:%M:%S") {
         return Some(t.and_utc());
     }
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().map(|d| d.and_hms_opt(0, 0, 0).unwrap().and_utc())
+    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+        .ok()
+        .map(|d| d.and_hms_opt(0, 0, 0).unwrap().and_utc())
 }
 
 /// The advanced-search URL for packs added strictly after `threshold`.
 pub fn search_url(threshold: Option<&str>, limit: usize) -> String {
-    let mut query = vec!["title:(archivebot go pack)".to_string(), "collection:(archivebot)".to_string()];
+    let mut query = vec![
+        "title:(archivebot go pack)".to_string(),
+        "collection:(archivebot)".to_string(),
+    ];
     if let Some(t) = threshold {
         match parse_time(t) {
             // IA's search has no exclusive ranges, so add one second.
@@ -53,18 +58,30 @@ pub fn search_url(threshold: Option<&str>, limit: usize) -> String {
 
 /// `application/x-www-form-urlencoded` encoding, as Rack's `build_query` does it.
 fn url_form(s: &str) -> String {
-    const FORM: &percent_encoding::AsciiSet =
-        &percent_encoding::NON_ALPHANUMERIC.remove(b'*').remove(b'-').remove(b'.').remove(b'_');
-    percent_encoding::utf8_percent_encode(s, FORM).to_string().replace("%20", "+")
+    const FORM: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+        .remove(b'*')
+        .remove(b'-')
+        .remove(b'.')
+        .remove(b'_');
+    percent_encoding::utf8_percent_encode(s, FORM)
+        .to_string()
+        .replace("%20", "+")
 }
 
 /// Pack URLs in ascending addeddate order.
-pub async fn find_packs(client: &Client, threshold: Option<&str>, limit: usize) -> anyhow::Result<Vec<String>> {
+pub async fn find_packs(
+    client: &Client,
+    threshold: Option<&str>,
+    limit: usize,
+) -> anyhow::Result<Vec<String>> {
     let url = search_url(threshold, limit);
     let resp = client.get(&url).send().await?;
     tracing::info!("GET {url}: {}", resp.status().as_u16());
     if !resp.status().is_success() {
-        anyhow::bail!("Expected 2xx from IA advanced search, got {} instead", resp.status().as_u16());
+        anyhow::bail!(
+            "Expected 2xx from IA advanced search, got {} instead",
+            resp.status().as_u16()
+        );
     }
     let json: Value = resp.json().await?;
     Ok(json["response"]["docs"]
@@ -90,10 +107,18 @@ pub fn latest_addeddate(json: &Value) -> Option<DateTime<Utc>> {
 /// Download URLs of every file in a pack.  The download redirector is used
 /// so links survive IA moving data between servers.
 pub fn urls_in_json(json: &Value) -> Vec<String> {
-    let identifier = json["metadata"]["identifier"].get(0).and_then(Value::as_str).unwrap_or("");
+    let identifier = json["metadata"]["identifier"]
+        .get(0)
+        .and_then(Value::as_str)
+        .unwrap_or("");
     json["files"]
         .as_object()
-        .map(|files| files.keys().map(|k| format!("https://archive.org/download/{identifier}{k}")).collect())
+        .map(|files| {
+            files
+                .keys()
+                .map(|k| format!("https://archive.org/download/{identifier}{k}"))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -117,7 +142,13 @@ pub async fn expand_packs(client: &Client, pack_urls: Vec<String>) -> Vec<Expand
 }
 
 pub async fn expand_pack(client: &Client, pack_url: String) -> ExpandedPack {
-    let failed = |status| ExpandedPack { pack_url: pack_url.clone(), status, ok: false, addeddate: None, urls: vec![] };
+    let failed = |status| ExpandedPack {
+        pack_url: pack_url.clone(),
+        status,
+        ok: false,
+        addeddate: None,
+        urls: vec![],
+    };
     let resp = match client.get(&pack_url).send().await {
         Ok(r) => r,
         Err(e) => {
@@ -159,7 +190,10 @@ fn pair_urls(urls: &[String]) -> (Vec<(String, String)>, usize) {
         }
     }
     let total = mapping.len();
-    let complete: Vec<_> = mapping.into_values().filter_map(|s| Some((s.warc_url?, s.json_url?))).collect();
+    let complete: Vec<_> = mapping
+        .into_values()
+        .filter_map(|s| Some((s.warc_url?, s.json_url?)))
+        .collect();
     let discarded = total - complete.len();
     (complete, discarded)
 }
@@ -193,7 +227,11 @@ pub async fn archive_urls(client: &Client, urls: &[String]) -> (Vec<ArchiveUrl>,
             erroneous = true;
             continue;
         }
-        let warc_size = head.headers().get("content-length").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let warc_size = head
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
         let doc: Value = match json.json().await {
             Ok(d) => d,
             Err(_) => {
@@ -226,7 +264,11 @@ pub trait Recorder {
 }
 
 /// Processes every pack added after `latest_addeddate`.
-pub async fn run_check(client: &Client, latest_addeddate: Option<&str>, recorder: &mut impl Recorder) -> anyhow::Result<()> {
+pub async fn run_check(
+    client: &Client,
+    latest_addeddate: Option<&str>,
+    recorder: &mut impl Recorder,
+) -> anyhow::Result<()> {
     let packs = find_packs(client, latest_addeddate, 1000).await?;
     for pack in expand_packs(client, packs).await {
         tracing::info!("Processing {} ({} URLs)", pack.pack_url, pack.urls.len());
@@ -237,14 +279,20 @@ pub async fn run_check(client: &Client, latest_addeddate: Option<&str>, recorder
                 tracing::error!("{} did not completely process", pack.pack_url);
                 recorder.record_failed_pack_url(&pack.pack_url).await;
             } else {
-                tracing::info!("Successfully processed {} (addeddate: {:?})", pack.pack_url, pack.addeddate);
+                tracing::info!(
+                    "Successfully processed {} (addeddate: {:?})",
+                    pack.pack_url,
+                    pack.addeddate
+                );
                 recorder.set_latest_addeddate(pack.addeddate).await;
             }
         } else {
             tracing::error!(
                 "Fetch {} failed with response code {}",
                 pack.pack_url,
-                pack.status.map(|s| s.as_u16().to_string()).unwrap_or_else(|| "(none)".into())
+                pack.status
+                    .map(|s| s.as_u16().to_string())
+                    .unwrap_or_else(|| "(none)".into())
             );
             recorder.record_failed_pack_url(&pack.pack_url).await;
         }
@@ -260,15 +308,23 @@ mod tests {
     #[test]
     fn search_url_adds_one_second() {
         let u = search_url(Some("2013-11-24 15:43:19 UTC"), 1000);
-        assert!(u.contains("addeddate%3A%5B2013-11-24T15%3A43%3A20Z+TO+null%5D"), "{u}");
+        assert!(
+            u.contains("addeddate%3A%5B2013-11-24T15%3A43%3A20Z+TO+null%5D"),
+            "{u}"
+        );
         assert!(u.ends_with("&rows=1000&fl[]=identifier&sort[]=addeddate+asc"));
     }
 
     #[test]
     fn pairs_warcs_with_json() {
-        let urls: Vec<String> = ["a/x.warc.gz", "a/x.json", "a/y.warc.gz", "a/z.txt"].map(String::from).to_vec();
+        let urls: Vec<String> = ["a/x.warc.gz", "a/x.json", "a/y.warc.gz", "a/z.txt"]
+            .map(String::from)
+            .to_vec();
         let (pairs, discarded) = pair_urls(&urls);
-        assert_eq!(pairs, vec![("a/x.warc.gz".to_string(), "a/x.json".to_string())]);
+        assert_eq!(
+            pairs,
+            vec![("a/x.warc.gz".to_string(), "a/x.json".to_string())]
+        );
         assert_eq!(discarded, 1);
     }
 
@@ -278,10 +334,16 @@ mod tests {
             "metadata": {"identifier": ["archivebot_go_001"], "addeddate": ["2013-11-24 15:43:19", "2014-01-01 00:00:00"]},
             "files": {"/a.warc.gz": {}, "/a.json": {}}
         });
-        assert_eq!(latest_addeddate(&j).unwrap().to_rfc3339(), "2014-01-01T00:00:00+00:00");
-        assert_eq!(urls_in_json(&j), vec![
-            "https://archive.org/download/archivebot_go_001/a.warc.gz",
-            "https://archive.org/download/archivebot_go_001/a.json",
-        ]);
+        assert_eq!(
+            latest_addeddate(&j).unwrap().to_rfc3339(),
+            "2014-01-01T00:00:00+00:00"
+        );
+        assert_eq!(
+            urls_in_json(&j),
+            vec![
+                "https://archive.org/download/archivebot_go_001/a.warc.gz",
+                "https://archive.org/download/archivebot_go_001/a.json",
+            ]
+        );
     }
 }

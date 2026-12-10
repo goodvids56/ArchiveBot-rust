@@ -22,7 +22,10 @@ impl Credentials {
     /// Parses `USERNAME:PASSWORD`.
     pub fn parse(s: &str) -> Self {
         let (u, p) = s.split_once(':').unwrap_or((s, ""));
-        Credentials { username: u.to_string(), password: p.to_string() }
+        Credentials {
+            username: u.to_string(),
+            password: p.to_string(),
+        }
     }
 }
 
@@ -41,7 +44,11 @@ pub struct ViewResponse {
 
 impl ViewResponse {
     pub fn docs(&self) -> Vec<Value> {
-        self.rows.iter().filter_map(|r| r.get("doc").cloned()).filter(|d| !d.is_null()).collect()
+        self.rows
+            .iter()
+            .filter_map(|r| r.get("doc").cloned())
+            .filter(|d| !d.is_null())
+            .collect()
     }
 }
 
@@ -64,9 +71,23 @@ impl WriteResponse {
 
 /// Characters escaped in a document ID path segment.
 const ID_ESCAPES: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-').remove(b'_').remove(b'.').remove(b'~').remove(b':').remove(b'@')
-    .remove(b'!').remove(b'$').remove(b'&').remove(b'\'').remove(b'(').remove(b')')
-    .remove(b'*').remove(b'+').remove(b',').remove(b';').remove(b'=');
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~')
+    .remove(b':')
+    .remove(b'@')
+    .remove(b'!')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')')
+    .remove(b'*')
+    .remove(b'+')
+    .remove(b',')
+    .remove(b';')
+    .remove(b'=');
 
 fn escape_id(id: &str) -> String {
     // Design documents keep their slash; everything else is escaped.
@@ -80,10 +101,13 @@ impl Couchdb {
     /// `url` is the database URL, e.g. `http://localhost:5984/archivebot`.
     /// Credentials embedded in the URL are used if none are given.
     pub fn new(url: &str, credentials: Option<Credentials>) -> Result<Self> {
-        let parsed = reqwest::Url::parse(url).with_context(|| format!("invalid CouchDB URL {url}"))?;
+        let parsed =
+            reqwest::Url::parse(url).with_context(|| format!("invalid CouchDB URL {url}"))?;
         let credentials = credentials.or_else(|| {
             (!parsed.username().is_empty()).then(|| Credentials {
-                username: percent_encoding::percent_decode_str(parsed.username()).decode_utf8_lossy().into_owned(),
+                username: percent_encoding::percent_decode_str(parsed.username())
+                    .decode_utf8_lossy()
+                    .into_owned(),
                 password: percent_encoding::percent_decode_str(parsed.password().unwrap_or(""))
                     .decode_utf8_lossy()
                     .into_owned(),
@@ -93,7 +117,11 @@ impl Couchdb {
         let _ = clean.set_username("");
         let _ = clean.set_password(None);
         let base = clean.as_str().trim_end_matches('/').to_string();
-        Ok(Couchdb { base, credentials, client: Client::new() })
+        Ok(Couchdb {
+            base,
+            credentials,
+            client: Client::new(),
+        })
     }
 
     pub fn url(&self) -> &str {
@@ -101,7 +129,9 @@ impl Couchdb {
     }
 
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
-        let req = self.client.request(method, format!("{}/{}", self.base, path));
+        let req = self
+            .client
+            .request(method, format!("{}/{}", self.base, path));
         match &self.credentials {
             Some(c) => req.basic_auth(&c.username, Some(&c.password)),
             None => req,
@@ -110,7 +140,11 @@ impl Couchdb {
 
     /// PUTs a document.  Failures are reported in the response, not as errors.
     pub async fn put(&self, id: &str, doc: &Value) -> Result<WriteResponse> {
-        let resp = self.request(Method::PUT, &escape_id(id)).json(doc).send().await?;
+        let resp = self
+            .request(Method::PUT, &escape_id(id))
+            .json(doc)
+            .send()
+            .await?;
         let status = resp.status();
         let body = resp.json().await.unwrap_or(Value::Null);
         Ok(WriteResponse { status, body })
@@ -131,7 +165,12 @@ impl Couchdb {
         let status = resp.status();
         let rev = status
             .is_success()
-            .then(|| resp.headers().get("etag").and_then(|v| v.to_str().ok()).map(|v| v.replace('"', "")))
+            .then(|| {
+                resp.headers()
+                    .get("etag")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|v| v.replace('"', ""))
+            })
             .flatten();
         Ok((status, rev))
     }
@@ -156,13 +195,18 @@ impl Couchdb {
         for (k, v) in params {
             match (*k, v) {
                 ("keys", v) => keys = Some(v.clone()),
-                ("key" | "startkey" | "endkey" | "start_key" | "end_key", v) => query.push((k.to_string(), v.to_string())),
+                ("key" | "startkey" | "endkey" | "start_key" | "end_key", v) => {
+                    query.push((k.to_string(), v.to_string()))
+                }
                 (_, Value::String(s)) => query.push((k.to_string(), s.clone())),
                 (_, v) => query.push((k.to_string(), v.to_string())),
             }
         }
         let req = match keys {
-            Some(keys) => self.request(Method::POST, &path).query(&query).json(&json!({ "keys": keys })),
+            Some(keys) => self
+                .request(Method::POST, &path)
+                .query(&query)
+                .json(&json!({ "keys": keys })),
             None => self.request(Method::GET, &path).query(&query),
         };
         let resp = req.send().await?;
@@ -171,7 +215,11 @@ impl Couchdb {
         if !status.is_success() {
             bail!("view {view} failed with {status}: {body}");
         }
-        let rows = body.get("rows").and_then(Value::as_array).cloned().unwrap_or_default();
+        let rows = body
+            .get("rows")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         Ok(ViewResponse { rows })
     }
 
@@ -180,7 +228,14 @@ impl Couchdb {
     /// `archive_urls` array of the matching archive URL documents.
     pub async fn history(&self, url: &str) -> Result<Vec<Value>> {
         let resp = self
-            .view("jobs/history", &[("descending", json!(true)), ("include_docs", json!(true)), ("key", json!(url))])
+            .view(
+                "jobs/history",
+                &[
+                    ("descending", json!(true)),
+                    ("include_docs", json!(true)),
+                    ("key", json!(url)),
+                ],
+            )
             .await?;
         Ok(group_history(resp.docs()))
     }
@@ -212,22 +267,40 @@ impl Couchdb {
 
     /// Resolves ignore set names to (set name, pattern) pairs.
     pub async fn resolve_ignore_sets(&self, names: &[String]) -> Result<Vec<(String, String)>> {
-        let resp = self.view("ignore_patterns/by_name", &[("keys", json!(names))]).await?;
+        let resp = self
+            .view("ignore_patterns/by_name", &[("keys", json!(names))])
+            .await?;
         Ok(resp
             .rows
             .iter()
-            .filter_map(|r| Some((r.get("key")?.as_str()?.to_string(), r.get("value")?.as_str()?.to_string())))
+            .filter_map(|r| {
+                Some((
+                    r.get("key")?.as_str()?.to_string(),
+                    r.get("value")?.as_str()?.to_string(),
+                ))
+            })
             .collect())
     }
 
     pub async fn archive_urls(&self, ident: &str) -> Result<Vec<Value>> {
-        let resp = self.view("archive_urls/by_ident", &[("key", json!(ident))]).await?;
-        Ok(resp.rows.iter().filter_map(|r| r.get("value").cloned()).collect())
+        let resp = self
+            .view("archive_urls/by_ident", &[("key", json!(ident))])
+            .await?;
+        Ok(resp
+            .rows
+            .iter()
+            .filter_map(|r| r.get("value").cloned())
+            .collect())
     }
 
     pub async fn user_agent_for_alias(&self, alias: &str) -> Result<Option<String>> {
-        let resp = self.view("user_agents/by_alias", &[("key", json!(alias))]).await?;
-        Ok(resp.rows.iter().find_map(|r| r.get("value")?.as_str().map(str::to_string)))
+        let resp = self
+            .view("user_agents/by_alias", &[("key", json!(alias))])
+            .await?;
+        Ok(resp
+            .rows
+            .iter()
+            .find_map(|r| r.get("value")?.as_str().map(str::to_string)))
     }
 
     /// Records a job document under `IDENT:QUEUED_AT`.  Conflicts mean the
@@ -246,7 +319,13 @@ impl Couchdb {
 pub fn group_history(docs: Vec<Value>) -> Vec<Value> {
     let mut grouped: IndexMap<(String, i64), Vec<Value>> = IndexMap::new();
     for d in docs {
-        let key = (d.get("url").and_then(Value::as_str).unwrap_or("").to_string(), value_to_i(d.get("queued_at")));
+        let key = (
+            d.get("url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            value_to_i(d.get("queued_at")),
+        );
         grouped.entry(key).or_default().push(d);
     }
     grouped

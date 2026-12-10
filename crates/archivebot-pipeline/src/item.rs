@@ -95,13 +95,19 @@ pub struct Item {
 
 impl Item {
     pub fn new(data: ItemData, control: Arc<Control>) -> Self {
-        Item { data, control, last_output_ended_line: true.into() }
+        Item {
+            data,
+            control,
+            last_output_ended_line: true.into(),
+        }
     }
 
     /// Logs a complete line.
     pub async fn log(&self, text: impl Into<String>) {
         let mut text = text.into();
-        let ended = self.last_output_ended_line.load(std::sync::atomic::Ordering::Relaxed);
+        let ended = self
+            .last_output_ended_line
+            .load(std::sync::atomic::Ordering::Relaxed);
         if !text.is_empty() {
             if !text.starts_with('\n') && !ended {
                 text.insert(0, '\n');
@@ -118,7 +124,8 @@ impl Item {
         if text.is_empty() {
             return;
         }
-        self.last_output_ended_line.store(text.ends_with('\n'), std::sync::atomic::Ordering::Relaxed);
+        self.last_output_ended_line
+            .store(text.ends_with('\n'), std::sync::atomic::Ordering::Relaxed);
         {
             use std::io::Write;
             let mut out = std::io::stdout().lock();

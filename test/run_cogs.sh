@@ -1,3 +1,5 @@
 #!/bin/bash
+# Run from the repository root after `cargo build`.
+BIN=${ARCHIVEBOT_BIN:-target/debug}
 
-bundle exec ruby cogs/start.rb
+exec $BIN/archivebot-cogs --sync

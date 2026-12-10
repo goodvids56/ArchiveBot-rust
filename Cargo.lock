@@ -168,6 +168,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "archivebot-integration"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "clap",
+ "futures",
+ "irc",
+ "rand 0.9.5",
+ "regex",
+ "tokio",
+]
+
+[[package]]
 name = "archivebot-pipeline"
 version = "0.1.0"
 dependencies = [

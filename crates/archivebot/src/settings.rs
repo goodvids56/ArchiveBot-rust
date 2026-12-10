@@ -27,7 +27,8 @@ struct Values {
 
 /// Python's `int(v) if v else None`.
 fn int_or_none(v: Option<&str>) -> Option<i64> {
-    v.filter(|s| !s.is_empty()).and_then(|s| s.trim().parse().ok())
+    v.filter(|s| !s.is_empty())
+        .and_then(|s| s.trim().parse().ok())
 }
 
 #[derive(Debug, Default)]
@@ -52,7 +53,10 @@ impl Settings {
             suppress_ignore_reports: truthy(&new.suppress_ignore_reports),
         };
         // Patterns first, so a reader that sees the new age sees the new patterns.
-        self.ignoracle.write().unwrap().set_patterns(new.ignore_patterns);
+        self.ignoracle
+            .write()
+            .unwrap()
+            .set_patterns(new.ignore_patterns);
         *self.values.write().unwrap() = values;
     }
 
@@ -61,12 +65,22 @@ impl Settings {
     }
 
     /// Returns the ignore pattern responsible for ignoring a URL, if any.
-    pub fn ignore_url_p(&self, url: &str, level: Option<i64>, record_url: Option<&str>, top_url: Option<&str>) -> Option<String> {
+    pub fn ignore_url_p(
+        &self,
+        url: &str,
+        level: Option<i64>,
+        record_url: Option<&str>,
+        top_url: Option<&str>,
+    ) -> Option<String> {
         let params = parameterize_record_info(level, record_url, top_url);
         self.ignoracle
             .read()
             .unwrap()
-            .ignores(url, params.primary_url.as_deref(), params.primary_netloc.as_deref())
+            .ignores(
+                url,
+                params.primary_url.as_deref(),
+                params.primary_netloc.as_deref(),
+            )
             .map(str::to_string)
     }
 
@@ -82,7 +96,12 @@ impl Settings {
 
     /// Number of fetchers to run (`0` counts as unset, as in Python).
     pub fn concurrency(&self) -> i64 {
-        self.values.read().unwrap().concurrency.filter(|&c| c != 0).unwrap_or(1)
+        self.values
+            .read()
+            .unwrap()
+            .concurrency
+            .filter(|&c| c != 0)
+            .unwrap_or(1)
     }
 
     pub fn suppress_ignore_reports(&self) -> bool {
@@ -93,8 +112,15 @@ impl Settings {
     pub fn inspect(&self) -> String {
         let iglen = self.ignoracle.read().unwrap().len();
         let (sl, sm) = self.delay_time_range();
-        let reports = if self.suppress_ignore_reports() { "suppressing ignore reports" } else { "showing ignore reports" };
-        format!("{} workers, {iglen} ignores, delay min/max: [{sl}, {sm}] ms, {reports}", self.concurrency())
+        let reports = if self.suppress_ignore_reports() {
+            "suppressing ignore reports"
+        } else {
+            "showing ignore reports"
+        };
+        format!(
+            "{} workers, {iglen} ignores, delay min/max: [{sl}, {sm}] ms, {reports}",
+            self.concurrency()
+        )
     }
 }
 
@@ -143,7 +169,12 @@ impl SettingsListener {
 
     /// Restarts the listener if it has died.
     pub fn check(&self) {
-        let dead = self.task.lock().unwrap().as_ref().is_some_and(JoinHandle::is_finished);
+        let dead = self
+            .task
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(JoinHandle::is_finished);
         if dead {
             println!("Settings listener died; restarting.");
             self.start();
@@ -195,7 +226,9 @@ impl Worker {
 
         let client = redis::Client::open(self.redis_url.as_str())?;
         let mut pubsub = client.get_async_pubsub().await?;
-        pubsub.subscribe(SharedConfig::get().job_channel(&self.ident)).await?;
+        pubsub
+            .subscribe(SharedConfig::get().job_channel(&self.ident))
+            .await?;
         println!("Settings listener connected.");
         let mut messages = pubsub.on_message();
 
@@ -241,7 +274,13 @@ mod tests {
         s.update_settings(raw());
         assert_eq!(s.age(), 2);
         assert!(!s.aborted());
-        assert_eq!(s.inspect(), "3 workers, 2 ignores, delay min/max: [250, 375] ms, suppressing ignore reports");
-        assert_eq!(s.ignore_url_p("http://x/foo", None, None, None).as_deref(), Some("foo"));
+        assert_eq!(
+            s.inspect(),
+            "3 workers, 2 ignores, delay min/max: [250, 375] ms, suppressing ignore reports"
+        );
+        assert_eq!(
+            s.ignore_url_p("http://x/foo", None, None, None).as_deref(),
+            Some("foo")
+        );
     }
 }

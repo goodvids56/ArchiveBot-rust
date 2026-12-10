@@ -8,12 +8,22 @@ pub fn memory() -> Option<(f64, u64)> {
     let text = std::fs::read_to_string("/proc/meminfo").ok()?;
     let field = |name: &str| -> Option<u64> {
         let line = text.lines().find(|l| l.starts_with(name))?;
-        let kb: u64 = line[name.len()..].trim().trim_end_matches("kB").trim().parse().ok()?;
+        let kb: u64 = line[name.len()..]
+            .trim()
+            .trim_end_matches("kB")
+            .trim()
+            .parse()
+            .ok()?;
         Some(kb * 1024)
     };
     let total = field("MemTotal:")?;
-    let available = field("MemAvailable:").or_else(|| Some(field("MemFree:")? + field("Cached:")? + field("Buffers:")?))?;
-    let percent = if total == 0 { 0.0 } else { round1((total.saturating_sub(available)) as f64 / total as f64 * 100.0) };
+    let available = field("MemAvailable:")
+        .or_else(|| Some(field("MemFree:")? + field("Cached:")? + field("Buffers:")?))?;
+    let percent = if total == 0 {
+        0.0
+    } else {
+        round1((total.saturating_sub(available)) as f64 / total as f64 * 100.0)
+    };
     Some((percent, available))
 }
 
@@ -31,7 +41,11 @@ pub fn disk(path: &Path) -> Option<(f64, u64)> {
     let free = st.f_bavail as u64 * frsize;
     let used = total.saturating_sub(st.f_bfree as u64 * frsize);
     let denom = used + free;
-    let percent = if denom == 0 { 0.0 } else { round1(used as f64 / denom as f64 * 100.0) };
+    let percent = if denom == 0 {
+        0.0
+    } else {
+        round1(used as f64 / denom as f64 * 100.0)
+    };
     Some((percent, free))
 }
 
@@ -55,7 +69,9 @@ pub fn hostname() -> String {
 /// The fully qualified domain name, like Python's `socket.getfqdn()`.
 pub fn fqdn() -> String {
     let host = hostname();
-    let Ok(c) = CString::new(host.clone()) else { return host };
+    let Ok(c) = CString::new(host.clone()) else {
+        return host;
+    };
     let mut hints: libc::addrinfo = unsafe { std::mem::zeroed() };
     hints.ai_flags = libc::AI_CANONNAME;
     let mut res: *mut libc::addrinfo = std::ptr::null_mut();
@@ -65,13 +81,16 @@ pub fn fqdn() -> String {
         return host;
     }
     // SAFETY: `res` is a valid list returned by getaddrinfo.
-    let name = unsafe {
+    unsafe {
         let canon = (*res).ai_canonname;
-        let name = if canon.is_null() { host.clone() } else { CStr::from_ptr(canon).to_string_lossy().into_owned() };
+        let name = if canon.is_null() {
+            host.clone()
+        } else {
+            CStr::from_ptr(canon).to_string_lossy().into_owned()
+        };
         libc::freeaddrinfo(res);
         name
-    };
-    name
+    }
 }
 
 fn round1(x: f64) -> f64 {

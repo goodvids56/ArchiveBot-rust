@@ -10,10 +10,18 @@ use archivebot::redis_util;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "archivebot-console", about = "Inspect ArchiveBot's Redis state")]
+#[command(
+    name = "archivebot-console",
+    about = "Inspect ArchiveBot's Redis state"
+)]
 struct Opts {
     /// URL of Redis server
-    #[arg(short, long, env = "REDIS_URL", default_value = "redis://localhost:6379/0")]
+    #[arg(
+        short,
+        long,
+        env = "REDIS_URL",
+        default_value = "redis://localhost:6379/0"
+    )]
     redis: String,
 
     #[command(subcommand)]
@@ -39,7 +47,9 @@ enum Cmd {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let opts = Opts::parse();
-    let redis = redis_util::connect(&opts.redis).await.context("connecting to Redis")?;
+    let redis = redis_util::connect(&opts.redis)
+        .await
+        .context("connecting to Redis")?;
     match opts.command {
         Cmd::Job { ident, json } => {
             let Some(job) = Job::from_ident(&ident, &redis).await? else {

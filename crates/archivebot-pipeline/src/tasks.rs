@@ -72,7 +72,8 @@ pub async fn run_item(ctx: &Context) -> anyhow::Result<Outcome> {
         item_id,
         ..Default::default()
     };
-    std::fs::create_dir_all(&data.data_dir).with_context(|| format!("creating {}", data.data_dir))?;
+    std::fs::create_dir_all(&data.data_dir)
+        .with_context(|| format!("creating {}", data.data_dir))?;
     let mut item = Item::new(data, ctx.control.clone());
 
     let mut heartbeat: Option<JoinHandle<()>> = None;
@@ -86,17 +87,27 @@ pub async fn run_item(ctx: &Context) -> anyhow::Result<Outcome> {
                 let _ = std::fs::remove_dir_all(&item.data.data_dir);
             }
         }
-        Err(e) => item.log(format!("Failed {}: {e:#}", item.data.description())).await,
+        Err(e) => {
+            item.log(format!("Failed {}: {e:#}", item.data.description()))
+                .await
+        }
     }
     result
 }
 
-async fn steps(ctx: &Context, item: &mut Item, heartbeat: &mut Option<JoinHandle<()>>) -> anyhow::Result<Outcome> {
+async fn steps(
+    ctx: &Context,
+    item: &mut Item,
+    heartbeat: &mut Option<JoinHandle<()>>,
+) -> anyhow::Result<Outcome> {
     check_ip(item).await?;
     if !get_item_from_queue(ctx, item).await {
         return Ok(Outcome::Canceled);
     }
-    *heartbeat = Some(start_heartbeat(ctx.control.clone(), item.data.ident.clone().unwrap_or_default()));
+    *heartbeat = Some(start_heartbeat(
+        ctx.control.clone(),
+        item.data.ident.clone().unwrap_or_default(),
+    ));
     set_fetch_depth(&mut item.data);
     prepare_paths(&mut item.data)?;
     write_info(&mut item.data)?;
@@ -122,8 +133,14 @@ async fn steps(ctx: &Context, item: &mut Item, heartbeat: &mut Option<JoinHandle
 /// portal): six well-known names must resolve to six different addresses.
 pub async fn check_ip(item: &Item) -> anyhow::Result<()> {
     item.log("Checking IP address.").await;
-    const HOSTS: [&str; 6] =
-        ["twitter.com", "facebook.com", "youtube.com", "microsoft.com", "icanhas.cheezburger.com", "archiveteam.org"];
+    const HOSTS: [&str; 6] = [
+        "twitter.com",
+        "facebook.com",
+        "youtube.com",
+        "microsoft.com",
+        "icanhas.cheezburger.com",
+        "archiveteam.org",
+    ];
     let mut ips: HashSet<IpAddr> = HashSet::new();
     for host in HOSTS {
         let addr = tokio::net::lookup_host((host, 80))
@@ -136,7 +153,8 @@ pub async fn check_ip(item: &Item) -> anyhow::Result<()> {
     }
     if ips.len() != HOSTS.len() {
         item.log(format!("Got IP addresses: {ips:?}")).await;
-        item.log("Are you behind a firewall/proxy? That is a big no-no!").await;
+        item.log("Are you behind a firewall/proxy? That is a big no-no!")
+            .await;
         bail!("Are you behind a firewall/proxy? That is a big no-no!");
     }
     Ok(())
@@ -157,7 +175,11 @@ async fn get_item_from_queue(ctx: &Context, item: &mut Item) -> bool {
         if ctx.stopping() {
             return false;
         }
-        match ctx.control.reserve_job(&ctx.pipeline_id, &ctx.nickname, ctx.ao_only).await {
+        match ctx
+            .control
+            .reserve_job(&ctx.pipeline_id, &ctx.nickname, ctx.ao_only)
+            .await
+        {
             Ok(Some((ident, job))) => {
                 let get = |k: &str| job.get(k).cloned();
                 let d = &mut item.data;
@@ -255,15 +277,21 @@ async fn download_url_file(ctx: &Context, item: &mut Item) -> anyhow::Result<()>
         let url = item.data.url_file.clone().unwrap_or_default();
         match fetch_to_file(&ctx.http, &url, Path::new(&path)).await {
             Ok(size) => {
-                item.log(format!("Downloaded {size} bytes from {url}")).await;
+                item.log(format!("Downloaded {size} bytes from {url}"))
+                    .await;
                 return Ok(());
             }
             Err(e) => {
-                item.log(format!("Exception raised in DownloadUrlFile: {e:#}")).await;
+                item.log(format!("Exception raised in DownloadUrlFile: {e:#}"))
+                    .await;
                 // The file's URL may have gone bad; pick up any replacement.
                 item.log("Refreshing file URL from ArchiveBot").await;
                 if let Some(ident) = &item.data.ident
-                    && let Some(new_url) = ctx.control.get_url_file(ident).await.filter(|u| !u.is_empty())
+                    && let Some(new_url) = ctx
+                        .control
+                        .get_url_file(ident)
+                        .await
+                        .filter(|u| !u.is_empty())
                 {
                     item.data.url_file = Some(new_url);
                 }
@@ -291,7 +319,8 @@ async fn wpull_download(ctx: &Context, item: &mut Item) -> anyhow::Result<()> {
     loop {
         match ctx.control.is_aborted(&ident).await {
             Ok(true) => {
-                item.log(format!("{ident} aborted, not starting wpull")).await;
+                item.log(format!("{ident} aborted, not starting wpull"))
+                    .await;
                 return Ok(());
             }
             Ok(false) => break,
@@ -306,11 +335,21 @@ async fn wpull_download(ctx: &Context, item: &mut Item) -> anyhow::Result<()> {
 
     let mut env: Vec<(String, String)> = vec![
         ("ITEM_IDENT".into(), ident.clone()),
-        ("LOG_KEY".into(), item.data.log_key.clone().unwrap_or_default()),
+        (
+            "LOG_KEY".into(),
+            item.data.log_key.clone().unwrap_or_default(),
+        ),
         ("REDIS_URL".into(), ctx.redis_url.clone()),
         ("PYTHONIOENCODING".into(), "utf8:replace".into()),
     ];
-    for key in ["PATH", "HOME", "LANG", "LC_ALL", "VIRTUAL_ENV", "ARCHIVEBOT_SHARED_CONFIG"] {
+    for key in [
+        "PATH",
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "VIRTUAL_ENV",
+        "ARCHIVEBOT_SHARED_CONFIG",
+    ] {
         if let Ok(v) = std::env::var(key) {
             env.push((key.into(), v));
         }
@@ -322,7 +361,16 @@ async fn wpull_download(ctx: &Context, item: &mut Item) -> anyhow::Result<()> {
     }
     env.push(("PYTHONPATH".into(), pythonpath));
 
-    run_external(item, "WpullDownload", &args, &env, Some(&ctx.pipeline_dir), b"", WPULL_ACCEPTED_EXIT_CODES).await
+    run_external(
+        item,
+        "WpullDownload",
+        &args,
+        &env,
+        Some(&ctx.pipeline_dir),
+        b"",
+        WPULL_ACCEPTED_EXIT_CODES,
+    )
+    .await
 }
 
 /// Runs a process until it exits with an accepted code, retrying every 30
@@ -340,11 +388,15 @@ async fn run_external(
     item.log(format!("Starting {name} for {desc}")).await;
     loop {
         let mut cmd = tokio::process::Command::new(&args[0]);
-        cmd.args(&args[1..]).env_clear().envs(env.iter().map(|(k, v)| (k, v)));
+        cmd.args(&args[1..])
+            .env_clear()
+            .envs(env.iter().map(|(k, v)| (k, v)));
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
         }
-        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         let code = match cmd.spawn() {
             Ok(mut child) => {
                 let mut stdin = child.stdin.take();
@@ -360,7 +412,11 @@ async fn run_external(
                 let err = child.stderr.take();
                 tokio::join!(relay(item, out), relay(item, err));
                 let status = child.wait().await?;
-                if write_error { -1 } else { status.code().unwrap_or(-1) }
+                if write_error {
+                    -1
+                } else {
+                    status.code().unwrap_or(-1)
+                }
             }
             Err(e) => {
                 item.log(format!("Could not start {}: {e}", args[0])).await;
@@ -371,8 +427,15 @@ async fn run_external(
             item.log(format!("Finished {name} for {desc}")).await;
             return Ok(());
         }
-        item.log(format!("Process {name} returned exit code {code} for {desc}")).await;
-        item.log(format!("Retrying {name} for {desc} after {} seconds...", PROCESS_RETRY_DELAY.as_secs())).await;
+        item.log(format!(
+            "Process {name} returned exit code {code} for {desc}"
+        ))
+        .await;
+        item.log(format!(
+            "Retrying {name} for {desc} after {} seconds...",
+            PROCESS_RETRY_DELAY.as_secs()
+        ))
+        .await;
         tokio::time::sleep(PROCESS_RETRY_DELAY).await;
     }
 }
@@ -383,7 +446,10 @@ async fn relay<R: AsyncRead + Unpin>(item: &Item, pipe: Option<R>) {
     loop {
         match pipe.read(&mut buf).await {
             Ok(0) | Err(_) => return,
-            Ok(n) => item.output(String::from_utf8_lossy(&buf[..n]).into_owned()).await,
+            Ok(n) => {
+                item.output(String::from_utf8_lossy(&buf[..n]).into_owned())
+                    .await
+            }
         }
     }
 }
@@ -397,7 +463,11 @@ async fn relabel_if_aborted(ctx: &Context, item: &mut Item) {
                     item.data.aborted = true;
                     item.data.warc_file_base = format!("{}-aborted", item.data.warc_file_base);
                     item.data.set_target_paths();
-                    item.log(format!("Adjusted target WARC path to {}", item.data.target_warc_file_prefix)).await;
+                    item.log(format!(
+                        "Adjusted target WARC path to {}",
+                        item.data.target_warc_file_prefix
+                    ))
+                    .await;
                 }
                 return;
             }
@@ -410,7 +480,10 @@ async fn relabel_if_aborted(ctx: &Context, item: &mut Item) {
 pub fn source_warc_filenames(d: &ItemData) -> std::io::Result<Vec<String>> {
     let prefix = Path::new(&d.source_warc_file_prefix);
     let dir = prefix.parent().unwrap_or(Path::new("."));
-    let stem = prefix.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = prefix
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let mut names: Vec<String> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -426,7 +499,9 @@ pub fn source_warc_filenames(d: &ItemData) -> std::io::Result<Vec<String>> {
 pub fn move_files(d: &mut ItemData) -> anyhow::Result<()> {
     let mut targets = Vec::new();
     for source in source_warc_filenames(d)? {
-        let rest = source.strip_prefix(&d.source_warc_file_prefix).context("WARC outside the item directory")?;
+        let rest = source
+            .strip_prefix(&d.source_warc_file_prefix)
+            .context("WARC outside the item directory")?;
         let target = format!("{}{rest}", d.target_warc_file_prefix);
         std::fs::rename(&source, &target)?;
         targets.push(target);
@@ -446,7 +521,11 @@ pub fn move_files(d: &mut ItemData) -> anyhow::Result<()> {
 async fn set_warc_size(ctx: &Context, item: &Item) {
     let ident = item.data.ident.clone().unwrap_or_default();
     loop {
-        match ctx.control.set_warc_size(&ident, &item.data.target_warc_files).await {
+        match ctx
+            .control
+            .set_warc_size(&ident, &item.data.target_warc_files)
+            .await
+        {
             Ok(()) => return,
             Err(_) => connection_lost(item, "SetWarcFileSizeInRedis").await,
         }
@@ -481,7 +560,10 @@ pub fn files_from(files: &[String], base: &str) -> String {
     files
         .iter()
         .map(|f| {
-            let rel = Path::new(f).strip_prefix(base).map(|p| p.display().to_string()).unwrap_or_else(|_| f.clone());
+            let rel = Path::new(f)
+                .strip_prefix(base)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| f.clone());
             format!("{rel}\n")
         })
         .collect()
@@ -494,14 +576,27 @@ async fn rsync_upload(ctx: &Context, item: &Item) -> anyhow::Result<()> {
         .iter()
         .filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v)))
         .collect();
-    run_external(item, "RsyncUpload", &args, &env, None, stdin.as_bytes(), &[0]).await
+    run_external(
+        item,
+        "RsyncUpload",
+        &args,
+        &env,
+        None,
+        stdin.as_bytes(),
+        &[0],
+    )
+    .await
 }
 
 async fn mark_done(ctx: &Context, item: &Item) {
     let ident = item.data.ident.clone().unwrap_or_default();
     let log_key = item.data.log_key.clone().unwrap_or_default();
     loop {
-        match ctx.control.mark_done(&ident, &log_key, &item.data.info, crate::EXPIRE_TIME).await {
+        match ctx
+            .control
+            .mark_done(&ident, &log_key, &item.data.info, crate::EXPIRE_TIME)
+            .await
+        {
             Ok(()) => return,
             Err(_) => connection_lost(item, "MarkItemAsDone").await,
         }
@@ -516,15 +611,24 @@ mod tests {
     #[test]
     fn info_json_is_indented_like_python() {
         // json.dumps({"a": True, "b": None, "c": "x"}, indent=True)
-        assert_eq!(python_indented_json(&json!({"a": true, "b": null, "c": "x"})), "{\n \"a\": true,\n \"b\": null,\n \"c\": \"x\"\n}");
+        assert_eq!(
+            python_indented_json(&json!({"a": true, "b": null, "c": "x"})),
+            "{\n \"a\": true,\n \"b\": null,\n \"c\": \"x\"\n}"
+        );
     }
 
     #[test]
     fn shallow_jobs_are_not_recursive() {
-        let mut d = ItemData { fetch_depth: Some("shallow".into()), ..Default::default() };
+        let mut d = ItemData {
+            fetch_depth: Some("shallow".into()),
+            ..Default::default()
+        };
         set_fetch_depth(&mut d);
         assert!(!d.recursive);
-        let mut d = ItemData { fetch_depth: Some("inf".into()), ..Default::default() };
+        let mut d = ItemData {
+            fetch_depth: Some("inf".into()),
+            ..Default::default()
+        };
         set_fetch_depth(&mut d);
         assert!(d.recursive);
         assert_eq!(d.depth.as_deref(), Some("inf"));
@@ -532,7 +636,10 @@ mod tests {
 
     #[test]
     fn upload_file_list_is_relative() {
-        let files = vec!["/data/1/a.warc.gz".to_string(), "/data/1/a.json".to_string()];
+        let files = vec![
+            "/data/1/a.warc.gz".to_string(),
+            "/data/1/a.json".to_string(),
+        ];
         assert_eq!(files_from(&files, "/data/1"), "a.warc.gz\na.json\n");
     }
 
@@ -548,7 +655,10 @@ mod tests {
             ..Default::default()
         };
         prepare_paths(&mut d).unwrap();
-        assert!(d.warc_file_base.starts_with("example.com-inf-") && d.warc_file_base.ends_with("-abcde"));
+        assert!(
+            d.warc_file_base.starts_with("example.com-inf-")
+                && d.warc_file_base.ends_with("-abcde")
+        );
         write_info(&mut d).unwrap();
         for suffix in ["-00000.warc.gz", "-00001.warc.gz", "-meta.warc.gz"] {
             std::fs::write(format!("{}{suffix}", d.source_warc_file_prefix), b"x").unwrap();
@@ -560,10 +670,15 @@ mod tests {
         move_files(&mut d).unwrap();
 
         assert_eq!(d.target_warc_files.len(), 3);
-        assert!(d.target_warc_files.iter().all(|f| Path::new(f).exists() && f.contains("-aborted-")));
+        assert!(
+            d.target_warc_files
+                .iter()
+                .all(|f| Path::new(f).exists() && f.contains("-aborted-"))
+        );
         assert!(Path::new(&d.target_info_file).exists());
         assert!(!Path::new(&d.item_dir).exists());
-        let info: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&d.target_info_file).unwrap()).unwrap();
+        let info: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&d.target_info_file).unwrap()).unwrap();
         assert_eq!(info["aborted"], json!(true));
         assert_eq!(info["fetch_depth"], json!("inf"));
     }

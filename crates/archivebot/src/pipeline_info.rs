@@ -17,12 +17,18 @@ impl PipelineInfo {
         redis: &ConnectionManager,
         pipeline_id: Option<&str>,
     ) -> redis::RedisResult<Option<Self>> {
-        let Some(id) = pipeline_id else { return Ok(None) };
+        let Some(id) = pipeline_id else {
+            return Ok(None);
+        };
         let mut con = redis.clone();
-        let h: HashMap<String, String> = redis::cmd("HGETALL").arg(id).query_async(&mut con).await?;
+        let h: HashMap<String, String> =
+            redis::cmd("HGETALL").arg(id).query_async(&mut con).await?;
         Ok(Some(PipelineInfo {
             id: id.to_string(),
-            nickname: h.get("nickname").cloned().unwrap_or_else(|| "(anonymous)".to_string()),
+            nickname: h
+                .get("nickname")
+                .cloned()
+                .unwrap_or_else(|| "(anonymous)".to_string()),
         }))
     }
 }

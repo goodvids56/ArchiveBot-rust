@@ -11,7 +11,10 @@ use crate::wpull_args::{HOOKS_SCRIPT, WpullArgs};
 
 /// Runs wpull against an invalid domain with PhantomJS enabled and expects
 /// it to exit with code 4 (network failure) within 60 seconds.
-pub async fn check_wpull_args(wpull_args: &WpullArgs, pipeline_dir: &std::path::Path) -> anyhow::Result<()> {
+pub async fn check_wpull_args(
+    wpull_args: &WpullArgs,
+    pipeline_dir: &std::path::Path,
+) -> anyhow::Result<()> {
     print!("Doing preflight check ");
     std::io::stdout().flush()?;
 
@@ -35,7 +38,10 @@ pub async fn check_wpull_args(wpull_args: &WpullArgs, pipeline_dir: &std::path::
     remove_pair(&mut args, "--warc-move", &wpull_args.finished_warcs_dir);
 
     if !std::path::Path::new(&wpull_args.finished_warcs_dir).is_dir() {
-        bail!("FINISHED_WARCS_DIR {} is not a directory", wpull_args.finished_warcs_dir);
+        bail!(
+            "FINISHED_WARCS_DIR {} is not a directory",
+            wpull_args.finished_warcs_dir
+        );
     }
 
     let log_path = temp_dir.path.join("preflight.log");
@@ -67,8 +73,14 @@ pub async fn check_wpull_args(wpull_args: &WpullArgs, pipeline_dir: &std::path::
     };
 
     if status.code() != Some(4) {
-        println!("{}", String::from_utf8_lossy(&std::fs::read(&log_path).unwrap_or_default()));
-        bail!("Preflight check returned {}", status.code().map_or("a signal".into(), |c| c.to_string()));
+        println!(
+            "{}",
+            String::from_utf8_lossy(&std::fs::read(&log_path).unwrap_or_default())
+        );
+        bail!(
+            "Preflight check returned {}",
+            status.code().map_or("a signal".into(), |c| c.to_string())
+        );
     }
     println!(" OK");
     println!();
@@ -96,7 +108,8 @@ impl Drop for TempDir {
 }
 
 fn tempdir() -> std::io::Result<TempDir> {
-    let path = std::env::temp_dir().join(format!("archivebot-preflight-{}", crate::util::unique_id()));
+    let path =
+        std::env::temp_dir().join(format!("archivebot-preflight-{}", crate::util::unique_id()));
     std::fs::create_dir_all(&path)?;
     Ok(TempDir { path })
 }

@@ -25,7 +25,11 @@ use clap::Parser;
 use tokio::sync::Semaphore;
 
 #[derive(Parser)]
-#[command(name = "archivebot-pipeline", about = "Runs ArchiveBot jobs with wpull", version)]
+#[command(
+    name = "archivebot-pipeline",
+    about = "Runs ArchiveBot jobs with wpull",
+    version
+)]
 struct Opts {
     /// Your nickname, shown on the dashboard
     nickname: String,
@@ -74,15 +78,31 @@ async fn main() -> anyhow::Result<()> {
         .init();
     let opts = Opts::parse();
 
-    let pipeline_dir = std::fs::canonicalize(&opts.pipeline_dir)
-        .with_context(|| format!("pipeline directory {} not found", opts.pipeline_dir.display()))?;
-    let data_dir = opts.data_dir.clone().unwrap_or_else(|| pipeline_dir.join("data"));
+    let pipeline_dir = std::fs::canonicalize(&opts.pipeline_dir).with_context(|| {
+        format!(
+            "pipeline directory {} not found",
+            opts.pipeline_dir.display()
+        )
+    })?;
+    let data_dir = opts
+        .data_dir
+        .clone()
+        .unwrap_or_else(|| pipeline_dir.join("data"));
     std::fs::create_dir_all(&data_dir)?;
-    let stop_file = if opts.stop_file.is_absolute() { opts.stop_file.clone() } else { pipeline_dir.join(&opts.stop_file) };
+    let stop_file = if opts.stop_file.is_absolute() {
+        opts.stop_file.clone()
+    } else {
+        pipeline_dir.join(&opts.stop_file)
+    };
 
     let wpull_candidate = pipeline_dir.join("wpull").display().to_string();
-    let wpull_exe = find_executable("Wpull", None, &[wpull_candidate.as_str(), "wpull"], "--version")
-        .context("No usable Wpull found.")?;
+    let wpull_exe = find_executable(
+        "Wpull",
+        None,
+        &[wpull_candidate.as_str(), "wpull"],
+        "--version",
+    )
+    .context("No usable Wpull found.")?;
     let phantomjs_candidates = [
         "phantomjs".to_string(),
         pipeline_dir.join("phantomjs").display().to_string(),
@@ -107,14 +127,20 @@ async fn main() -> anyhow::Result<()> {
     let ao_only = std::env::var("AO_ONLY").is_ok_and(|v| !v.is_empty());
 
     let wpull_version = String::from_utf8_lossy(
-        &std::process::Command::new(&wpull_exe).arg("--version").output().context("running wpull --version")?.stdout,
+        &std::process::Command::new(&wpull_exe)
+            .arg("--version")
+            .output()
+            .context("running wpull --version")?
+            .stdout,
     )
     .trim()
     .to_string();
     let runtime = python_version(&wpull_exe);
 
     let shared = SharedConfig::get();
-    let control = Arc::new(Control::connect(&redis_url, shared.log_channel(), shared.pipeline_channel()).await?);
+    let control = Arc::new(
+        Control::connect(&redis_url, shared.log_channel(), shared.pipeline_channel()).await?,
+    );
     let identity = Arc::new(PipelineIdentity::current());
 
     let wpull_args = WpullArgs {
@@ -158,14 +184,17 @@ async fn main() -> anyhow::Result<()> {
         upload_slots: Semaphore::new(2),
         stopping: false.into(),
         keep_data: opts.keep_data,
-        http: reqwest::Client::builder().user_agent(format!("ArchiveBot/{}", archivebot_pipeline::VERSION)).build()?,
+        http: reqwest::Client::builder()
+            .user_agent(format!("ArchiveBot/{}", archivebot_pipeline::VERSION))
+            .build()?,
     });
 
     // Stop requests: ^C/SIGTERM once to drain, twice to quit; or a STOP file.
     {
         let ctx = ctx.clone();
         tokio::spawn(async move {
-            let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+            let mut term =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
             let mut stops = 0;
             loop {
                 tokio::select! {
@@ -217,10 +246,17 @@ fn python_version(wpull_exe: &str) -> String {
     // The wrapper script's interpreter, if it has a shebang line.
     let interpreter = std::fs::read_to_string(wpull_exe)
         .ok()
-        .and_then(|s| s.lines().next().and_then(|l| l.strip_prefix("#!")).map(str::to_string))
+        .and_then(|s| {
+            s.lines()
+                .next()
+                .and_then(|l| l.strip_prefix("#!"))
+                .map(str::to_string)
+        })
         .unwrap_or_else(|| "/usr/bin/env python3".into());
     let mut parts = interpreter.split_whitespace();
-    let Some(prog) = parts.next() else { return "(unknown)".into() };
+    let Some(prog) = parts.next() else {
+        return "(unknown)".into();
+    };
     std::process::Command::new(prog)
         .args(parts)
         .args(["-c", "import sys; print(sys.version)"])

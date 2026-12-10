@@ -28,16 +28,31 @@ pub const RECENT_HTML: &str = include_str!("../static/recent.html");
 
 /// Files served under `/assets/`.
 const ASSETS: &[(&str, &str, &[u8])] = &[
-    ("dashboard.js", "application/javascript", include_bytes!("../static/assets/scripts/dashboard.js")),
-    ("jquery.timeago.js", "application/javascript", include_bytes!("../static/assets/scripts/jquery.timeago.js")),
-    ("favicon.png", "image/png", include_bytes!("../static/assets/images/favicon.png")),
-    ("dark.css", "text/css", include_bytes!("../static/styles/dark.css")),
+    (
+        "dashboard.js",
+        "application/javascript",
+        include_bytes!("../static/assets/scripts/dashboard.js"),
+    ),
+    (
+        "jquery.timeago.js",
+        "application/javascript",
+        include_bytes!("../static/assets/scripts/jquery.timeago.js"),
+    ),
+    (
+        "favicon.png",
+        "image/png",
+        include_bytes!("../static/assets/images/favicon.png"),
+    ),
+    (
+        "dark.css",
+        "text/css",
+        include_bytes!("../static/styles/dark.css"),
+    ),
 ];
 
 pub const REDIS_KEY_DONE: &str = "tweets:done";
 const FEED_SIZE: i64 = 100;
-const FEED_TITLE: &str =
-    "I am not AI. My codename is Project 2501. I am an angry, cynical entity that was created in a sea of information.";
+const FEED_TITLE: &str = "I am not AI. My codename is Project 2501. I am an angry, cynical entity that was created in a sea of information.";
 
 #[derive(Clone)]
 pub struct AppState {
@@ -89,7 +104,9 @@ fn typed(content_type: &'static str, body: impl Into<Body>) -> Response {
 /// Webmachine does: highest quality wins, ties go to the earlier provided
 /// type, and a missing header selects the first.
 pub fn negotiate<'a>(accept: Option<&str>, provided: &[&'a str]) -> Option<&'a str> {
-    let Some(accept) = accept.filter(|a| !a.trim().is_empty()) else { return provided.first().copied() };
+    let Some(accept) = accept.filter(|a| !a.trim().is_empty()) else {
+        return provided.first().copied();
+    };
     let ranges: Vec<(String, f32)> = accept
         .split(',')
         .filter_map(|part| {
@@ -151,10 +168,16 @@ async fn recent(
 ) -> HandlerResult {
     match negotiate(accept(&headers), &["application/json", "text/html"]) {
         Some("application/json") => {
-            let count = query.get("count").map_or(10, |c| archivebot::ruby::to_i(c)).clamp(1, 10);
+            let count = query
+                .get("count")
+                .map_or(10, |c| archivebot::ruby::to_i(c))
+                .clamp(1, 10);
             let body = serde_json::to_string(&recent_entries(&state.redis, count).await?)?;
             let mut resp = typed("application/json", body);
-            resp.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+            resp.headers_mut().insert(
+                header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                HeaderValue::from_static("*"),
+            );
             Ok(resp)
         }
         Some(_) => Ok(html(RECENT_HTML)),
@@ -206,14 +229,21 @@ pub async fn pipeline_list(redis: &ConnectionManager) -> redis::RedisResult<Vec<
     let mut out = Vec::new();
     let mut cursor: u64 = 0;
     loop {
-        let (next, keys): (u64, Vec<String>) =
-            redis::cmd("SCAN").arg(cursor).arg("MATCH").arg("pipeline:*").query_async(&mut con).await?;
+        let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+            .arg(cursor)
+            .arg("MATCH")
+            .arg("pipeline:*")
+            .query_async(&mut con)
+            .await?;
         for k in keys {
             if !seen.insert(k.clone()) {
                 continue;
             }
-            let h: Vec<(String, String)> = redis::cmd("HGETALL").arg(&k).query_async(&mut con).await?;
-            out.push(Value::Object(h.into_iter().map(|(k, v)| (k, Value::String(v))).collect()));
+            let h: Vec<(String, String)> =
+                redis::cmd("HGETALL").arg(&k).query_async(&mut con).await?;
+            out.push(Value::Object(
+                h.into_iter().map(|(k, v)| (k, Value::String(v))).collect(),
+            ));
         }
         cursor = next;
         if cursor == 0 {
@@ -246,13 +276,17 @@ pub enum DateStyle {
 /// The id of a feed item: SHA-1 of `"{timestamp}-{message}"`, with the
 /// timestamp formatted as a Ruby float.
 pub fn item_id(timestamp: f64, message: &str) -> String {
-    hex::encode(Sha1::digest(format!("{}-{message}", float_to_s(timestamp)).as_bytes()))
+    hex::encode(Sha1::digest(
+        format!("{}-{message}", float_to_s(timestamp)).as_bytes(),
+    ))
 }
 
 pub fn format_date(timestamp: f64, style: DateStyle) -> String {
     let secs = timestamp.floor() as i64;
     let nanos = ((timestamp - timestamp.floor()) * 1e9) as u32;
-    let Some(t) = Local.timestamp_opt(secs, nanos).single() else { return String::new() };
+    let Some(t) = Local.timestamp_opt(secs, nanos).single() else {
+        return String::new();
+    };
     match style {
         DateStyle::Rfc2822 => t.format("%a, %d %b %Y %H:%M:%S %z").to_string(),
         DateStyle::Iso8601 => t.format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
@@ -260,7 +294,10 @@ pub fn format_date(timestamp: f64, style: DateStyle) -> String {
 }
 
 /// The latest announced jobs, newest first.
-pub async fn feed_items(redis: &ConnectionManager, style: DateStyle) -> redis::RedisResult<Vec<FeedItem>> {
+pub async fn feed_items(
+    redis: &ConnectionManager,
+    style: DateStyle,
+) -> redis::RedisResult<Vec<FeedItem>> {
     let mut con = redis.clone();
     let messages: Vec<(String, f64)> = redis::cmd("ZRANGE")
         .arg(REDIS_KEY_DONE)
@@ -272,7 +309,11 @@ pub async fn feed_items(redis: &ConnectionManager, style: DateStyle) -> redis::R
     Ok(messages
         .into_iter()
         .rev()
-        .map(|(text, ts)| FeedItem { date: format_date(ts, style), id: item_id(ts, &text), text })
+        .map(|(text, ts)| FeedItem {
+            date: format_date(ts, style),
+            id: item_id(ts, &text),
+            text,
+        })
         .collect())
 }
 
@@ -356,10 +397,16 @@ async fn feed_as(redis: &ConnectionManager, ty: &str) -> HandlerResult {
             let now = Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string();
             typed(ATOM, render_atom(&items, &now))
         }
-        RSS => typed(RSS, render_rss(&feed_items(redis, DateStyle::Rfc2822).await?)),
+        RSS => typed(
+            RSS,
+            render_rss(&feed_items(redis, DateStyle::Rfc2822).await?),
+        ),
         _ => {
             let items = feed_items(redis, DateStyle::Iso8601).await?;
-            let v: Vec<Value> = items.into_iter().map(|i| json!([i.date, i.text, i.id])).collect();
+            let v: Vec<Value> = items
+                .into_iter()
+                .map(|i| json!([i.date, i.text, i.id]))
+                .collect();
             typed("application/json", serde_json::to_string(&v)?)
         }
     })
@@ -423,29 +470,51 @@ mod tests {
         assert_eq!(negotiate(None, &p), Some("application/json"));
         assert_eq!(negotiate(Some("*/*"), &p), Some("application/json"));
         assert_eq!(
-            negotiate(Some("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"), &p),
+            negotiate(
+                Some("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"),
+                &p
+            ),
             Some("text/html")
         );
-        assert_eq!(negotiate(Some("application/json"), &p), Some("application/json"));
+        assert_eq!(
+            negotiate(Some("application/json"), &p),
+            Some("application/json")
+        );
         assert_eq!(negotiate(Some("image/png"), &p), None);
-        assert_eq!(negotiate(Some("text/*;q=0.5, application/json;q=0.4"), &p), Some("text/html"));
+        assert_eq!(
+            negotiate(Some("text/*;q=0.5, application/json;q=0.4"), &p),
+            Some("text/html")
+        );
     }
 
     #[test]
     fn item_ids_hash_ruby_float_timestamps() {
         // Digest::SHA1.hexdigest("1418000000.0-Archiving http://example.com/")
-        assert_eq!(item_id(1418000000.0, "Archiving http://example.com/"), "bd390279d0a5f3b52e2a8409d86d6fb157df7b2c");
+        assert_eq!(
+            item_id(1418000000.0, "Archiving http://example.com/"),
+            "bd390279d0a5f3b52e2a8409d86d6fb157df7b2c"
+        );
     }
 
     #[test]
     fn log_messages_put_job_data_first() {
-        let m = log_message(&json!({"ident": "x"}), json!({"type": "download", "url": "u"}));
-        assert_eq!(m.to_string(), r#"{"job_data":{"ident":"x"},"type":"download","url":"u"}"#);
+        let m = log_message(
+            &json!({"ident": "x"}),
+            json!({"type": "download", "url": "u"}),
+        );
+        assert_eq!(
+            m.to_string(),
+            r#"{"job_data":{"ident":"x"},"type":"download","url":"u"}"#
+        );
     }
 
     #[test]
     fn feeds_escape_text() {
-        let items = vec![FeedItem { date: "d".into(), text: "Archiving http://x/?a=1&b=<2>".into(), id: "i".into() }];
+        let items = vec![FeedItem {
+            date: "d".into(),
+            text: "Archiving http://x/?a=1&b=<2>".into(),
+            id: "i".into(),
+        }];
         let rss = render_rss(&items);
         assert!(rss.contains("<title>Archiving http://x/?a=1&amp;b=&lt;2&gt;</title>"));
         let atom = render_atom(&items, "now");

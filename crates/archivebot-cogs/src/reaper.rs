@@ -54,19 +54,35 @@ pub enum Verdict {
 
 pub async fn check_one(redis: &ConnectionManager, ident: &str) -> redis::RedisResult<Verdict> {
     let mut con = redis.clone();
-    let (old, new): (Option<String>, Option<String>) =
-        redis::cmd("HMGET").arg(ident).arg(LAH).arg(HB).query_async(&mut con).await?;
+    let (old, new): (Option<String>, Option<String>) = redis::cmd("HMGET")
+        .arg(ident)
+        .arg(LAH)
+        .arg(HB)
+        .query_async(&mut con)
+        .await?;
 
     // We can't reap the undead.
-    let Some(new) = new else { return Ok(Verdict::Undead) };
+    let Some(new) = new else {
+        return Ok(Verdict::Undead);
+    };
 
     let Some(old) = old else {
-        let () = redis::cmd("HSET").arg(ident).arg(LAH).arg(&new).query_async(&mut con).await?;
+        let () = redis::cmd("HSET")
+            .arg(ident)
+            .arg(LAH)
+            .arg(&new)
+            .query_async(&mut con)
+            .await?;
         return Ok(Verdict::Acknowledged);
     };
 
     if opt_to_i(Some(&new)) <= opt_to_i(Some(&old)) {
-        let count: i64 = redis::cmd("HINCRBY").arg(ident).arg(DEATH_TIMER).arg(1).query_async(&mut con).await?;
+        let count: i64 = redis::cmd("HINCRBY")
+            .arg(ident)
+            .arg(DEATH_TIMER)
+            .arg(1)
+            .query_async(&mut con)
+            .await?;
         if count >= THRESHOLD {
             warn!("Job {ident} has failed {count} checks and needs to be reaped");
         }

@@ -22,12 +22,23 @@ impl PipelineIdentity {
         let hostname = sysinfo::hostname();
         let fqdn = sysinfo::fqdn();
         let id = crate::util::pipeline_id(&hostname, &fqdn, pid);
-        PipelineIdentity { pid, hostname, fqdn, id }
+        PipelineIdentity {
+            pid,
+            hostname,
+            fqdn,
+            id,
+        }
     }
 }
 
 /// Builds one report.
-pub fn report(identity: &PipelineIdentity, data_dir: &std::path::Path, version: &str, nickname: &str, runtime: &str) -> Vec<(&'static str, String)> {
+pub fn report(
+    identity: &PipelineIdentity,
+    data_dir: &std::path::Path,
+    version: &str,
+    nickname: &str,
+    runtime: &str,
+) -> Vec<(&'static str, String)> {
     let (mem_usage, mem_available) = sysinfo::memory().unwrap_or((0.0, 0));
     let (disk_usage, disk_available) = sysinfo::disk(data_dir).unwrap_or((0.0, 0));
     let load = sysinfo::load_average();
@@ -51,7 +62,13 @@ pub fn report(identity: &PipelineIdentity, data_dir: &std::path::Path, version: 
     ]
 }
 
-pub async fn run(control: Arc<Control>, identity: Arc<PipelineIdentity>, data_dir: PathBuf, nickname: String, runtime: String) {
+pub async fn run(
+    control: Arc<Control>,
+    identity: Arc<PipelineIdentity>,
+    data_dir: PathBuf,
+    nickname: String,
+    runtime: String,
+) {
     let mut interval = tokio::time::interval(Duration::from_secs(1));
     loop {
         interval.tick().await;

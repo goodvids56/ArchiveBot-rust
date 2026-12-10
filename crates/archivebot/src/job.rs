@@ -185,7 +185,10 @@ pub struct Job {
 
 impl std::fmt::Debug for Job {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Job").field("ident", &self.ident).field("url", &self.url).finish()
+        f.debug_struct("Job")
+            .field("ident", &self.ident)
+            .field("url", &self.url)
+            .finish()
     }
 }
 
@@ -195,7 +198,13 @@ impl Job {
     pub fn new(uri: RubyUri, redis: ConnectionManager) -> Self {
         let url = uri.to_string();
         let ident = ident_for(&uri);
-        Job { uri, url, ident, redis, data: JobData::default() }
+        Job {
+            uri,
+            url,
+            ident,
+            redis,
+            data: JobData::default(),
+        }
     }
 
     pub fn from_url(url: &str, redis: ConnectionManager) -> Result<Self, InvalidUri> {
@@ -205,9 +214,15 @@ impl Job {
     /// Loads a job by ident; `None` if no such job exists.
     pub async fn from_ident(ident: &str, redis: &ConnectionManager) -> R<Option<Self>> {
         let mut con = redis.clone();
-        let url: Option<String> = redis::cmd("HGET").arg(ident).arg("url").query_async(&mut con).await?;
+        let url: Option<String> = redis::cmd("HGET")
+            .arg(ident)
+            .arg("url")
+            .query_async(&mut con)
+            .await?;
         let Some(url) = url else { return Ok(None) };
-        let Ok(uri) = RubyUri::parse(&url) else { return Ok(None) };
+        let Ok(uri) = RubyUri::parse(&url) else {
+            return Ok(None);
+        };
         let mut job = Self::new(uri, con);
         job.amplify().await?;
         Ok(Some(job))
@@ -215,7 +230,12 @@ impl Job {
 
     pub async fn working_job_idents(redis: &ConnectionManager) -> R<Vec<String>> {
         let mut con = redis.clone();
-        redis::cmd("LRANGE").arg("working").arg(0).arg(-1).query_async(&mut con).await
+        redis::cmd("LRANGE")
+            .arg("working")
+            .arg(0)
+            .arg(-1)
+            .query_async(&mut con)
+            .await
     }
 
     /// All jobs in the working list that still have a record.
@@ -256,25 +276,39 @@ impl Job {
     /// Re-reads the job's hash into [`Job::data`].
     pub async fn amplify(&mut self) -> R<()> {
         let mut con = self.redis.clone();
-        let h: HashMap<String, String> = redis::cmd("HGETALL").arg(&self.ident).query_async(&mut con).await?;
+        let h: HashMap<String, String> = redis::cmd("HGETALL")
+            .arg(&self.ident)
+            .query_async(&mut con)
+            .await?;
         self.data = JobData::from_hash(h);
         Ok(())
     }
 
     pub async fn exists(&self) -> R<bool> {
         let mut con = self.redis.clone();
-        redis::cmd("EXISTS").arg(&self.ident).query_async(&mut con).await
+        redis::cmd("EXISTS")
+            .arg(&self.ident)
+            .query_async(&mut con)
+            .await
     }
 
     pub async fn ttl(&self) -> R<i64> {
         let mut con = self.redis.clone();
-        redis::cmd("TTL").arg(&self.ident).query_async(&mut con).await
+        redis::cmd("TTL")
+            .arg(&self.ident)
+            .query_async(&mut con)
+            .await
     }
 
     /// Bumps the settings age and tells listening pipelines about it.
     async fn job_parameters_changed(&self, announce: bool) -> R<()> {
         let mut con = self.redis.clone();
-        let age: i64 = redis::cmd("HINCRBY").arg(&self.ident).arg("settings_age").arg(1).query_async(&mut con).await?;
+        let age: i64 = redis::cmd("HINCRBY")
+            .arg(&self.ident)
+            .arg("settings_age")
+            .arg(1)
+            .query_async(&mut con)
+            .await?;
         if announce {
             redis::cmd("PUBLISH")
                 .arg(SharedConfig::get().job_channel(&self.ident))
@@ -292,14 +326,22 @@ impl Job {
     pub async fn add_ignore_patterns(&self, patterns: &[String]) -> R<()> {
         if !patterns.is_empty() {
             let mut con = self.redis.clone();
-            redis::cmd("SADD").arg(self.ignore_patterns_set_key()).arg(patterns).exec_async(&mut con).await?;
+            redis::cmd("SADD")
+                .arg(self.ignore_patterns_set_key())
+                .arg(patterns)
+                .exec_async(&mut con)
+                .await?;
         }
         self.job_parameters_changed(true).await
     }
 
     pub async fn remove_ignore_pattern(&self, pattern: &str) -> R<()> {
         let mut con = self.redis.clone();
-        redis::cmd("SREM").arg(self.ignore_patterns_set_key()).arg(pattern).exec_async(&mut con).await?;
+        redis::cmd("SREM")
+            .arg(self.ignore_patterns_set_key())
+            .arg(pattern)
+            .exec_async(&mut con)
+            .await?;
         self.job_parameters_changed(true).await
     }
 
@@ -320,13 +362,36 @@ impl Job {
     pub async fn fail(&self) -> R<()> {
         let mut con = self.redis.clone();
         redis::pipe()
-            .cmd("HSET").arg(&self.ident).arg("failed").arg("true").ignore()
-            .cmd("INCR").arg("jobs_failed").ignore()
-            .cmd("LREM").arg("pending").arg(0).arg(&self.ident).ignore()
-            .cmd("LREM").arg("working").arg(0).arg(&self.ident).ignore()
-            .cmd("EXPIRE").arg(&self.ident).arg(5).ignore()
-            .cmd("EXPIRE").arg(self.log_key()).arg(5).ignore()
-            .cmd("EXPIRE").arg(self.ignore_patterns_set_key()).arg(5).ignore()
+            .cmd("HSET")
+            .arg(&self.ident)
+            .arg("failed")
+            .arg("true")
+            .ignore()
+            .cmd("INCR")
+            .arg("jobs_failed")
+            .ignore()
+            .cmd("LREM")
+            .arg("pending")
+            .arg(0)
+            .arg(&self.ident)
+            .ignore()
+            .cmd("LREM")
+            .arg("working")
+            .arg(0)
+            .arg(&self.ident)
+            .ignore()
+            .cmd("EXPIRE")
+            .arg(&self.ident)
+            .arg(5)
+            .ignore()
+            .cmd("EXPIRE")
+            .arg(self.log_key())
+            .arg(5)
+            .ignore()
+            .cmd("EXPIRE")
+            .arg(self.ignore_patterns_set_key())
+            .arg(5)
+            .ignore()
             .exec_async(&mut con)
             .await
     }
@@ -342,8 +407,15 @@ impl Job {
         let mut con = self.redis.clone();
         redis::pipe()
             .atomic()
-            .cmd("LPUSH").arg(&queue).arg(&self.ident).ignore()
-            .cmd("HSET").arg(&self.ident).arg("queued_at").arg(crate::unix_time() as i64).ignore()
+            .cmd("LPUSH")
+            .arg(&queue)
+            .arg(&self.ident)
+            .ignore()
+            .cmd("HSET")
+            .arg(&self.ident)
+            .arg("queued_at")
+            .arg(crate::unix_time() as i64)
+            .ignore()
             .exec_async(&mut con)
             .await
     }
@@ -359,7 +431,12 @@ impl Job {
     ) -> R<()> {
         let host = self.uri.host().unwrap_or("");
         let slug = if url_file {
-            let last = self.uri.path().split('/').filter(|s| !s.is_empty()).last().unwrap_or("");
+            let last = self
+                .uri
+                .path()
+                .split('/')
+                .rfind(|s| !s.is_empty())
+                .unwrap_or("");
             format!("urls-{host}-{last}-{}", depth.as_str())
         } else {
             format!("{host}-{}", depth.as_str())
@@ -368,68 +445,147 @@ impl Job {
         let mut pipe = redis::pipe();
         pipe.cmd("HSET")
             .arg(&self.ident)
-            .arg("url").arg(&self.url)
-            .arg("fetch_depth").arg(depth.as_str())
-            .arg("log_key").arg(self.log_key())
-            .arg("user_agent").arg(user_agent.unwrap_or(""))
-            .arg("ignore_patterns_set_key").arg(self.ignore_patterns_set_key())
-            .arg("slug").arg(&slug)
-            .arg("started_by").arg(started_by)
-            .arg("started_in").arg(started_in)
+            .arg("url")
+            .arg(&self.url)
+            .arg("fetch_depth")
+            .arg(depth.as_str())
+            .arg("log_key")
+            .arg(self.log_key())
+            .arg("user_agent")
+            .arg(user_agent.unwrap_or(""))
+            .arg("ignore_patterns_set_key")
+            .arg(self.ignore_patterns_set_key())
+            .arg("slug")
+            .arg(&slug)
+            .arg("started_by")
+            .arg(started_by)
+            .arg("started_in")
+            .arg(started_in)
             .ignore();
         // A missing user agent is stored as "" (redis-rb's encoding of nil);
         // pipelines treat that as "use the default".
         if url_file {
-            pipe.cmd("HSET").arg(&self.ident).arg("url_file").arg(&self.url).ignore();
+            pipe.cmd("HSET")
+                .arg(&self.ident)
+                .arg("url_file")
+                .arg(&self.url)
+                .ignore();
         }
         let concurrency = if self.url.starts_with("ftp://") { 1 } else { 3 };
-        pipe.cmd("HSET").arg(&self.ident).arg("delay_min").arg(250).arg("delay_max").arg(375).ignore()
-            .cmd("HINCRBY").arg(&self.ident).arg("settings_age").arg(1).ignore()
-            .cmd("HSET").arg(&self.ident).arg("concurrency").arg(concurrency).ignore()
-            .cmd("HINCRBY").arg(&self.ident).arg("settings_age").arg(1).ignore();
+        pipe.cmd("HSET")
+            .arg(&self.ident)
+            .arg("delay_min")
+            .arg(250)
+            .arg("delay_max")
+            .arg(375)
+            .ignore()
+            .cmd("HINCRBY")
+            .arg(&self.ident)
+            .arg("settings_age")
+            .arg(1)
+            .ignore()
+            .cmd("HSET")
+            .arg(&self.ident)
+            .arg("concurrency")
+            .arg(concurrency)
+            .ignore()
+            .cmd("HINCRBY")
+            .arg(&self.ident)
+            .arg("settings_age")
+            .arg(1)
+            .ignore();
         pipe.exec_async(&mut con).await
     }
 
     pub async fn set_delay(&self, min: &str, max: &str) -> R<()> {
         let mut con = self.redis.clone();
-        redis::cmd("HSET").arg(&self.ident).arg("delay_min").arg(min).arg("delay_max").arg(max).exec_async(&mut con).await?;
+        redis::cmd("HSET")
+            .arg(&self.ident)
+            .arg("delay_min")
+            .arg(min)
+            .arg("delay_max")
+            .arg(max)
+            .exec_async(&mut con)
+            .await?;
         self.job_parameters_changed(true).await
     }
 
     pub async fn set_concurrency(&self, level: i64) -> R<()> {
         let mut con = self.redis.clone();
-        redis::cmd("HSET").arg(&self.ident).arg("concurrency").arg(level).exec_async(&mut con).await?;
+        redis::cmd("HSET")
+            .arg(&self.ident)
+            .arg("concurrency")
+            .arg(level)
+            .exec_async(&mut con)
+            .await?;
         self.job_parameters_changed(true).await
     }
 
     pub async fn toggle_ignores(&self, enabled: bool) -> R<()> {
         let mut con = self.redis.clone();
         if enabled {
-            redis::cmd("HDEL").arg(&self.ident).arg("suppress_ignore_reports").exec_async(&mut con).await?;
+            redis::cmd("HDEL")
+                .arg(&self.ident)
+                .arg("suppress_ignore_reports")
+                .exec_async(&mut con)
+                .await?;
         } else {
-            redis::cmd("HSET").arg(&self.ident).arg("suppress_ignore_reports").arg("true").exec_async(&mut con).await?;
+            redis::cmd("HSET")
+                .arg(&self.ident)
+                .arg("suppress_ignore_reports")
+                .arg("true")
+                .exec_async(&mut con)
+                .await?;
         }
         self.job_parameters_changed(true).await
     }
 
     pub async fn add_note(&self, note: &str) -> R<()> {
         let mut con = self.redis.clone();
-        redis::cmd("HSET").arg(&self.ident).arg("note").arg(note).exec_async(&mut con).await
+        redis::cmd("HSET")
+            .arg(&self.ident)
+            .arg("note")
+            .arg(note)
+            .exec_async(&mut con)
+            .await
     }
 
     pub async fn no_offsite_links(&self) -> R<()> {
         let mut con = self.redis.clone();
-        redis::cmd("HSET").arg(&self.ident).arg("no_offsite_links").arg("true").exec_async(&mut con).await
+        redis::cmd("HSET")
+            .arg(&self.ident)
+            .arg("no_offsite_links")
+            .arg("true")
+            .exec_async(&mut con)
+            .await
     }
 
     /// Zero delay, four workers.
     pub async fn yahoo(&self) -> R<()> {
         let mut con = self.redis.clone();
         redis::pipe()
-            .cmd("HSET").arg(&self.ident).arg("delay_min").arg(0).arg("delay_max").arg(0).ignore()
-            .cmd("HINCRBY").arg(&self.ident).arg("settings_age").arg(1).ignore()
-            .cmd("HSET").arg(&self.ident).arg("concurrency").arg(4).ignore()
-            .cmd("HINCRBY").arg(&self.ident).arg("settings_age").arg(1).ignore()
+            .cmd("HSET")
+            .arg(&self.ident)
+            .arg("delay_min")
+            .arg(0)
+            .arg("delay_max")
+            .arg(0)
+            .ignore()
+            .cmd("HINCRBY")
+            .arg(&self.ident)
+            .arg("settings_age")
+            .arg(1)
+            .ignore()
+            .cmd("HSET")
+            .arg(&self.ident)
+            .arg("concurrency")
+            .arg(4)
+            .ignore()
+            .cmd("HINCRBY")
+            .arg(&self.ident)
+            .arg("settings_age")
+            .arg(1)
+            .ignore()
             .exec_async(&mut con)
             .await?;
         self.job_parameters_changed(true).await
@@ -439,7 +595,11 @@ impl Job {
     pub async fn expire(&self) -> R<()> {
         let mut con = self.redis.clone();
         let mut pipe = redis::pipe();
-        for k in [self.ident.clone(), self.log_key(), self.ignore_patterns_set_key()] {
+        for k in [
+            self.ident.clone(),
+            self.log_key(),
+            self.ignore_patterns_set_key(),
+        ] {
             pipe.cmd("EXPIRE").arg(k).arg(0).ignore();
         }
         pipe.exec_async(&mut con).await
@@ -447,12 +607,22 @@ impl Job {
 
     pub async fn incr_error_count(&self, by: i64) -> R<()> {
         let mut con = self.redis.clone();
-        redis::cmd("HINCRBY").arg(&self.ident).arg("error_count").arg(by).exec_async(&mut con).await
+        redis::cmd("HINCRBY")
+            .arg(&self.ident)
+            .arg("error_count")
+            .arg(by)
+            .exec_async(&mut con)
+            .await
     }
 
     /// Tells pipelines to grab the site with PhantomJS, filling in defaults
     /// for unspecified settings.  Updates [`Job::data`] with what was set.
-    pub async fn use_phantomjs(&mut self, scroll: Option<i64>, wait: Option<f64>, no_smart_scroll: bool) -> R<()> {
+    pub async fn use_phantomjs(
+        &mut self,
+        scroll: Option<i64>,
+        wait: Option<f64>,
+        no_smart_scroll: bool,
+    ) -> R<()> {
         let wait = wait.unwrap_or(2.0);
         let scroll = scroll.unwrap_or(100);
         self.data.phantomjs_wait = Some(ruby::float_to_s(wait));
@@ -461,9 +631,12 @@ impl Job {
 
         let mut cmd = redis::cmd("HSET");
         cmd.arg(&self.ident)
-            .arg("grabber").arg("phantomjs")
-            .arg("phantomjs_wait").arg(ruby::float_to_s(wait))
-            .arg("phantomjs_scroll").arg(scroll);
+            .arg("grabber")
+            .arg("phantomjs")
+            .arg("phantomjs_wait")
+            .arg(ruby::float_to_s(wait))
+            .arg("phantomjs_scroll")
+            .arg(scroll);
         // Ruby dropped false values from this hash.
         if no_smart_scroll {
             cmd.arg("no_phantomjs_smart_scroll").arg("true");
@@ -502,7 +675,10 @@ impl Job {
         m.insert("started_in".into(), json!(d.started_in));
         m.insert("url".into(), json!(self.url));
         m.insert("warc_size".into(), json!(d.warc_size));
-        m.insert("suppress_ignore_reports".into(), json!(d.suppress_ignore_reports));
+        m.insert(
+            "suppress_ignore_reports".into(),
+            json!(d.suppress_ignore_reports),
+        );
         m.insert("concurrency".into(), json!(d.concurrency));
         m.insert("delay_min".into(), json!(d.delay_min));
         m.insert("delay_max".into(), json!(d.delay_max));
@@ -517,7 +693,12 @@ impl Job {
     /// The `count` most recent raw log entries.
     pub async fn most_recent_log_entries(&self, count: i64) -> R<Vec<String>> {
         let mut con = self.redis.clone();
-        redis::cmd("ZRANGE").arg(self.log_key()).arg(-count).arg(-1).query_async(&mut con).await
+        redis::cmd("ZRANGE")
+            .arg(self.log_key())
+            .arg(-count)
+            .arg(-1)
+            .query_async(&mut con)
+            .await
     }
 
     async fn new_entries(&self, start: f64) -> R<Vec<(String, f64)>> {
@@ -537,46 +718,80 @@ impl Job {
         let mut fields = vec!["last_analyzed_log_entry", "last_broadcasted_log_entry"];
         fields.extend(RESPONSE_BUCKETS.iter().map(|b| b.2));
         fields.push(UNKNOWN_BUCKET);
-        redis::pipe().atomic().cmd("HDEL").arg(&self.ident).arg(fields).ignore().exec_async(&mut con).await
+        redis::pipe()
+            .atomic()
+            .cmd("HDEL")
+            .arg(&self.ident)
+            .arg(fields)
+            .ignore()
+            .exec_async(&mut con)
+            .await
     }
 
     /// Returns log entries newer than the broadcast checkpoint and advances it.
     pub async fn read_new_entries(&self) -> R<Vec<Value>> {
         let mut con = self.redis.clone();
-        let start: Option<String> =
-            redis::cmd("HGET").arg(&self.ident).arg("last_broadcasted_log_entry").query_async(&mut con).await?;
+        let start: Option<String> = redis::cmd("HGET")
+            .arg(&self.ident)
+            .arg("last_broadcasted_log_entry")
+            .query_async(&mut con)
+            .await?;
         let entries = self.new_entries(opt_to_f(start.as_deref())).await?;
-        let Some((_, last)) = entries.last() else { return Ok(Vec::new()) };
+        let Some((_, last)) = entries.last() else {
+            return Ok(Vec::new());
+        };
         redis::cmd("HSET")
             .arg(&self.ident)
             .arg("last_broadcasted_log_entry")
             .arg(ruby::float_to_s(*last))
             .exec_async(&mut con)
             .await?;
-        Ok(entries.iter().filter_map(|(e, _)| serde_json::from_str(e).ok()).collect())
+        Ok(entries
+            .iter()
+            .filter_map(|(e, _)| serde_json::from_str(e).ok())
+            .collect())
     }
 
     /// Counts responses and errors in log entries newer than the analysis
     /// checkpoint, then advances the checkpoint.
     pub async fn analyze(&self) -> R<()> {
         let mut con = self.redis.clone();
-        let start: Option<String> =
-            redis::cmd("HGET").arg(&self.ident).arg("last_analyzed_log_entry").query_async(&mut con).await?;
+        let start: Option<String> = redis::cmd("HGET")
+            .arg(&self.ident)
+            .arg("last_analyzed_log_entry")
+            .query_async(&mut con)
+            .await?;
         let resps = self.new_entries(opt_to_f(start.as_deref())).await?;
-        let Some((_, last)) = resps.last() else { return Ok(()) };
+        let Some((_, last)) = resps.last() else {
+            return Ok(());
+        };
         let mut pipe = redis::pipe();
         for (entry, _) in &resps {
-            let Ok(entry) = serde_json::from_str::<Value>(entry) else { continue };
+            let Ok(entry) = serde_json::from_str::<Value>(entry) else {
+                continue;
+            };
             if entry.get("type").and_then(Value::as_str) != Some("download") {
                 continue;
             }
             if ruby::truthy(entry.get("is_error")) {
-                pipe.cmd("HINCRBY").arg(&self.ident).arg("error_count").arg(1).ignore();
+                pipe.cmd("HINCRBY")
+                    .arg(&self.ident)
+                    .arg("error_count")
+                    .arg(1)
+                    .ignore();
             }
             let code = ruby::value_to_i(entry.get("response_code"));
-            pipe.cmd("HINCRBY").arg(&self.ident).arg(response_bucket(code)).arg(1).ignore();
+            pipe.cmd("HINCRBY")
+                .arg(&self.ident)
+                .arg(response_bucket(code))
+                .arg(1)
+                .ignore();
         }
-        pipe.cmd("HSET").arg(&self.ident).arg("last_analyzed_log_entry").arg(ruby::float_to_s(*last)).ignore();
+        pipe.cmd("HSET")
+            .arg(&self.ident)
+            .arg("last_analyzed_log_entry")
+            .arg(ruby::float_to_s(*last))
+            .ignore();
         pipe.exec_async(&mut con).await
     }
 
@@ -598,8 +813,18 @@ impl Job {
             .arg("WITHSCORES")
             .query_async(&mut con)
             .await?;
-        redis::cmd("ZREMRANGEBYSCORE").arg(self.log_key()).arg(&l).arg(&m).exec_async(&mut con).await?;
-        redis::cmd("HSET").arg(&self.ident).arg("last_trimmed_log_entry").arg(&m).exec_async(&mut con).await?;
+        redis::cmd("ZREMRANGEBYSCORE")
+            .arg(self.log_key())
+            .arg(&l)
+            .arg(&m)
+            .exec_async(&mut con)
+            .await?;
+        redis::cmd("HSET")
+            .arg(&self.ident)
+            .arg("last_trimmed_log_entry")
+            .arg(&m)
+            .exec_async(&mut con)
+            .await?;
         Ok(entries)
     }
 }
@@ -616,19 +841,31 @@ mod tests {
     fn idents_match_ruby() {
         // Generated with the original Ruby implementation.
         assert_eq!(ident("http://www.example.com"), "eed6rdmqqi18ps2eqfatkjyld");
-        assert_eq!(ident("HTTP://WWW.Example.COM:80"), "eed6rdmqqi18ps2eqfatkjyld");
-        assert_eq!(ident("https://x.com:443/a?b#c"), "9g1fyl8gpvegzkbio7o345ntf");
+        assert_eq!(
+            ident("HTTP://WWW.Example.COM:80"),
+            "eed6rdmqqi18ps2eqfatkjyld"
+        );
+        assert_eq!(
+            ident("https://x.com:443/a?b#c"),
+            "9g1fyl8gpvegzkbio7o345ntf"
+        );
         assert_eq!(ident("http://x.com:8080"), "ttow2r5oexzjt0r2clrgfce2");
         assert_eq!(ident("ftp://ftp.x.org"), "e2cx0dex30jy2agm6s4ho6ad");
         assert_eq!(ident("ftp://ftp.x.org/pub/"), "62epl94qzsgd9in5rkt7b275k");
-        assert_eq!(ident("http://u:p@x.com/%7Efoo"), "95qar9qjd6vqvemfegmpmi0vi");
+        assert_eq!(
+            ident("http://u:p@x.com/%7Efoo"),
+            "95qar9qjd6vqvemfegmpmi0vi"
+        );
         assert_eq!(ident("http://[::1]:80/"), "5sk5aosqeawrjwo4jqz0x8hjr");
         assert_eq!(ident("http://x.com?q"), "a3jvok93k2ach5ct6x56qysx2");
     }
 
     #[test]
     fn ident_uses_normalized_url() {
-        assert_eq!(ident("http://www.example.com"), ident("http://www.example.com/"));
+        assert_eq!(
+            ident("http://www.example.com"),
+            ident("http://www.example.com/")
+        );
     }
 
     #[test]
@@ -639,7 +876,10 @@ mod tests {
 
     #[test]
     fn finished_at_is_an_integer() {
-        let d = JobData::from_hash(HashMap::from([("finished_at".to_string(), "1234567890".to_string())]));
+        let d = JobData::from_hash(HashMap::from([(
+            "finished_at".to_string(),
+            "1234567890".to_string(),
+        )]));
         assert_eq!(d.finished_at, Some(1234567890));
     }
 

@@ -4,7 +4,12 @@ use std::process::Command;
 
 /// Returns the first of `paths` that runs successfully with `version_arg`
 /// and, if `version` is given, mentions it in its output.
-pub fn find_executable(name: &str, version: Option<&str>, paths: &[&str], version_arg: &str) -> Option<String> {
+pub fn find_executable(
+    name: &str,
+    version: Option<&str>,
+    paths: &[&str],
+    version_arg: &str,
+) -> Option<String> {
     for path in paths {
         println!("Looking for {name} in {path}");
         match Command::new(path).arg(version_arg).output() {
@@ -39,7 +44,10 @@ pub fn unique_id() -> String {
 /// The pipeline id: `pipeline:` and the MD5 of `hostname:fqdn:pid`.
 pub fn pipeline_id(hostname: &str, fqdn: &str, pid: u32) -> String {
     use md5::{Digest, Md5};
-    format!("pipeline:{}", hex::encode(Md5::digest(format!("{hostname}:{fqdn}:{pid}").as_bytes())))
+    format!(
+        "pipeline:{}",
+        hex::encode(Md5::digest(format!("{hostname}:{fqdn}:{pid}").as_bytes()))
+    )
 }
 
 #[cfg(test)]
@@ -49,7 +57,10 @@ mod tests {
     #[test]
     fn pipeline_ids_match_python() {
         // hashlib.md5(b"host:host.example.com:1234").hexdigest()
-        assert_eq!(pipeline_id("host", "host.example.com", 1234), "pipeline:ff1f642b153e8aa03a1322b68509288f");
+        assert_eq!(
+            pipeline_id("host", "host.example.com", 1234),
+            "pipeline:ff1f642b153e8aa03a1322b68509288f"
+        );
     }
 
     #[test]

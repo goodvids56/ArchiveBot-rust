@@ -25,7 +25,12 @@ use zeromq::{Socket, SocketRecv, SocketSend};
 #[command(name = "archivebot-plumbing", about = "ArchiveBot's plumbing tools")]
 struct Opts {
     /// URL of Redis server
-    #[arg(long, global = true, env = "REDIS_URL", default_value = "redis://localhost:6379/0")]
+    #[arg(
+        long,
+        global = true,
+        env = "REDIS_URL",
+        default_value = "redis://localhost:6379/0"
+    )]
     redis: String,
 
     /// Pubsub channel on which job updates are announced (default: the
@@ -109,7 +114,10 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
     let opts = Opts::parse();
-    let channel = opts.updates_channel.clone().unwrap_or_else(|| SharedConfig::get().log_channel().to_string());
+    let channel = opts
+        .updates_channel
+        .clone()
+        .unwrap_or_else(|| SharedConfig::get().log_channel().to_string());
     let url = opts.redis.as_str();
 
     match opts.command {
@@ -125,7 +133,10 @@ async fn main() -> anyhow::Result<()> {
         Cmd::AnalyzeLogs | Cmd::Analyzer => {
             let listen = matches!(opts.command, Cmd::Analyzer).then_some(channel.as_str());
             let mut con = redis_util::connect(url).await?;
-            p::for_each_update(url, listen, async |ident| p::analyze(&mut con, &ident).await).await?;
+            p::for_each_update(url, listen, async |ident| {
+                p::analyze(&mut con, &ident).await
+            })
+            .await?;
         }
         Cmd::TrimLogs | Cmd::Trimmer => {
             let listen = matches!(opts.command, Cmd::Trimmer).then_some(channel.as_str());
@@ -143,11 +154,17 @@ async fn main() -> anyhow::Result<()> {
             let listen = matches!(opts.command, Cmd::Recorder { .. }).then_some(channel.as_str());
             let mut con = redis_util::connect(url).await?;
             let db = Couchdb::new(db, None)?;
-            p::for_each_update(url, listen, async |ident| p::record(&mut con, &db, &ident).await).await?;
+            p::for_each_update(url, listen, async |ident| {
+                p::record(&mut con, &db, &ident).await
+            })
+            .await?;
         }
         Cmd::SetWatermarks => {
             let mut con = redis_util::connect(url).await?;
-            p::for_each_update(url, None, async |ident| p::set_watermark(&mut con, &ident).await).await?;
+            p::for_each_update(url, None, async |ident| {
+                p::set_watermark(&mut con, &ident).await
+            })
+            .await?;
         }
         Cmd::RecentLogs { max } => {
             let mut con = redis_util::connect(url).await?;
@@ -161,12 +178,18 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::LogFirehose { socket, listen } => {
             let mut publisher = zeromq::PubSocket::new();
-            publisher.bind(&socket).await.with_context(|| format!("unable to bind to {socket}"))?;
+            publisher
+                .bind(&socket)
+                .await
+                .with_context(|| format!("unable to bind to {socket}"))?;
             let mut con = redis_util::connect(url).await?;
             let listen = listen.then_some(channel.as_str());
             p::for_each_update(url, listen, async |ident| {
                 for line in p::broadcast_lines(&mut con, &ident).await? {
-                    publisher.send(line.into()).await.context("unable to publish log message")?;
+                    publisher
+                        .send(line.into())
+                        .await
+                        .context("unable to publish log message")?;
                 }
                 Ok(())
             })
@@ -174,7 +197,10 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::FirehoseClient { socket } => {
             let mut subscriber = zeromq::SubSocket::new();
-            subscriber.connect(&socket).await.with_context(|| format!("unable to connect to {socket}"))?;
+            subscriber
+                .connect(&socket)
+                .await
+                .with_context(|| format!("unable to connect to {socket}"))?;
             subscriber.subscribe("").await?;
             let mut out = std::io::stdout().lock();
             loop {
@@ -198,7 +224,12 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::WorkingJobs => {
             let mut con = redis_util::connect(url).await?;
-            let idents: Vec<String> = redis::cmd("LRANGE").arg("working").arg(0).arg(-1).query_async(&mut con).await?;
+            let idents: Vec<String> = redis::cmd("LRANGE")
+                .arg("working")
+                .arg(0)
+                .arg(-1)
+                .query_async(&mut con)
+                .await?;
             p::emit(&idents);
         }
         Cmd::ArchiveUrlGenerator { db, dir } => {
@@ -207,7 +238,9 @@ async fn main() -> anyhow::Result<()> {
                 .ok()
                 .and_then(|s| archive_url_generators::parse_time(s.trim()))
                 .map(|t| t.format("%Y-%m-%d").to_string());
-            let client = reqwest::Client::builder().user_agent("ArchiveBot").build()?;
+            let client = reqwest::Client::builder()
+                .user_agent("ArchiveBot")
+                .build()?;
             let mut recorder = FileRecorder {
                 dir,
                 lastpack,
@@ -236,7 +269,11 @@ struct FileRecorder {
 
 impl Recorder for FileRecorder {
     async fn record_archive_urls(&mut self, urls: &[ArchiveUrl]) -> bool {
-        let docs: Vec<serde_json::Value> = urls.iter().filter(|u| u.is_valid()).map(ArchiveUrl::as_json).collect();
+        let docs: Vec<serde_json::Value> = urls
+            .iter()
+            .filter(|u| u.is_valid())
+            .map(ArchiveUrl::as_json)
+            .collect();
         match &self.db {
             Some(db) => {
                 let results = futures::stream::iter(urls.iter().filter(|u| u.is_valid()))
@@ -244,7 +281,9 @@ impl Recorder for FileRecorder {
                     .buffer_unordered(8)
                     .collect::<Vec<_>>()
                     .await;
-                results.iter().all(|r| matches!(r, Ok(r) if r.success() || r.conflict()))
+                results
+                    .iter()
+                    .all(|r| matches!(r, Ok(r) if r.success() || r.conflict()))
             }
             None => {
                 self.current = Some(docs);
@@ -261,7 +300,9 @@ impl Recorder for FileRecorder {
     async fn set_latest_addeddate(&mut self, addeddate: Option<DateTime<Utc>>) {
         let date = addeddate.map(|d| d.to_rfc3339()).unwrap_or_default();
         if let Some(docs) = self.current.take() {
-            let path = self.dir.join(format!("archive-urls-{date}.json").replace([':', '/'], "_"));
+            let path = self
+                .dir
+                .join(format!("archive-urls-{date}.json").replace([':', '/'], "_"));
             match std::fs::write(&path, serde_json::to_string(&docs).unwrap_or_default()) {
                 Ok(()) => tracing::info!("Wrote {} archive URLs to {}", docs.len(), path.display()),
                 Err(e) => tracing::error!("writing {}: {e}", path.display()),

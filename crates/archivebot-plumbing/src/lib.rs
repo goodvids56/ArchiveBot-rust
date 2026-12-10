@@ -17,8 +17,10 @@ pub type R<T = ()> = anyhow::Result<T>;
 
 /// Merges a job's hash (plus its ident) into a log entry as `job_data`.
 pub fn aggregate(entry: Value, job: &[(String, String)], ident: &str) -> Value {
-    let mut job_data: Map<String, Value> =
-        job.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+    let mut job_data: Map<String, Value> = job
+        .iter()
+        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+        .collect();
     job_data.insert("ident".into(), Value::String(ident.to_string()));
     let mut m = match entry {
         Value::Object(m) => m,
@@ -34,10 +36,16 @@ pub fn aggregate(entry: Value, job: &[(String, String)], ident: &str) -> Value {
 
 /// Parses a log entry, which may hold several concatenated JSON documents.
 pub fn parse_entries(s: &str) -> Vec<Value> {
-    serde_json::Deserializer::from_str(s).into_iter::<Value>().filter_map(Result::ok).collect()
+    serde_json::Deserializer::from_str(s)
+        .into_iter::<Value>()
+        .filter_map(Result::ok)
+        .collect()
 }
 
-async fn hgetall(con: &mut ConnectionManager, key: &str) -> redis::RedisResult<Vec<(String, String)>> {
+async fn hgetall(
+    con: &mut ConnectionManager,
+    key: &str,
+) -> redis::RedisResult<Vec<(String, String)>> {
     redis::cmd("HGETALL").arg(key).query_async(con).await
 }
 
@@ -46,21 +54,39 @@ fn field<'a>(h: &'a [(String, String)], k: &str) -> Option<&'a str> {
 }
 
 /// Entries of `log_key` scored after `start` (exclusive).
-async fn entries_after(con: &mut ConnectionManager, log_key: &str, start: Option<&str>) -> redis::RedisResult<Vec<(String, f64)>> {
+async fn entries_after(
+    con: &mut ConnectionManager,
+    log_key: &str,
+    start: Option<&str>,
+) -> redis::RedisResult<Vec<(String, f64)>> {
     let min = match start.filter(|s| !s.is_empty()) {
         Some(s) => format!("({}", float_to_s(ruby::to_f(s))),
         None => "-inf".to_string(),
     };
-    redis::cmd("ZRANGEBYSCORE").arg(log_key).arg(min).arg("+inf").arg("WITHSCORES").query_async(con).await
+    redis::cmd("ZRANGEBYSCORE")
+        .arg(log_key)
+        .arg(min)
+        .arg("+inf")
+        .arg("WITHSCORES")
+        .query_async(con)
+        .await
 }
 
 /// `analyze-logs`: counts response codes and errors in new log entries.
 pub async fn analyze(con: &mut ConnectionManager, ident: &str) -> R {
-    let (log_key, start): (Option<String>, Option<String>) =
-        redis::cmd("HMGET").arg(ident).arg("log_key").arg("last_analyzed_log_entry").query_async(con).await?;
-    let Some(log_key) = log_key else { return Ok(()) };
+    let (log_key, start): (Option<String>, Option<String>) = redis::cmd("HMGET")
+        .arg(ident)
+        .arg("log_key")
+        .arg("last_analyzed_log_entry")
+        .query_async(con)
+        .await?;
+    let Some(log_key) = log_key else {
+        return Ok(());
+    };
     let resps = entries_after(con, &log_key, start.as_deref()).await?;
-    let Some(&(_, most_recent)) = resps.last() else { return Ok(()) };
+    let Some(&(_, most_recent)) = resps.last() else {
+        return Ok(());
+    };
 
     let mut counts = [0i64; 6];
     let mut errors = 0;
@@ -86,12 +112,24 @@ pub async fn analyze(con: &mut ConnectionManager, ident: &str) -> R {
     }
 
     let mut pipe = redis::pipe();
-    for (name, n) in ["r1xx", "r2xx", "r3xx", "r4xx", "r5xx", "runk"].iter().zip(counts) {
+    for (name, n) in ["r1xx", "r2xx", "r3xx", "r4xx", "r5xx", "runk"]
+        .iter()
+        .zip(counts)
+    {
         pipe.cmd("HINCRBY").arg(ident).arg(*name).arg(n).ignore();
     }
-    pipe.cmd("HINCRBY").arg(ident).arg("error_count").arg(errors).ignore();
+    pipe.cmd("HINCRBY")
+        .arg(ident)
+        .arg("error_count")
+        .arg(errors)
+        .ignore();
     pipe.exec_async(con).await?;
-    redis::cmd("HSET").arg(ident).arg("last_analyzed_log_entry").arg(float_to_s(most_recent)).exec_async(con).await?;
+    redis::cmd("HSET")
+        .arg(ident)
+        .arg("last_analyzed_log_entry")
+        .arg(float_to_s(most_recent))
+        .exec_async(con)
+        .await?;
     Ok(())
 }
 
@@ -99,9 +137,13 @@ pub async fn analyze(con: &mut ConnectionManager, ident: &str) -> R {
 /// data, as JSON lines.  Returns the lines.
 pub async fn broadcast_lines(con: &mut ConnectionManager, ident: &str) -> R<Vec<String>> {
     let job = hgetall(con, ident).await?;
-    let Some(log_key) = field(&job, "log_key") else { return Ok(Vec::new()) };
+    let Some(log_key) = field(&job, "log_key") else {
+        return Ok(Vec::new());
+    };
     let entries = entries_after(con, log_key, field(&job, "last_broadcasted_log_entry")).await?;
-    let Some(&(_, last)) = entries.last() else { return Ok(Vec::new()) };
+    let Some(&(_, last)) = entries.last() else {
+        return Ok(Vec::new());
+    };
     let lines = entries
         .iter()
         .flat_map(|(e, _)| parse_entries(e))
@@ -121,9 +163,20 @@ pub async fn broadcast_lines(con: &mut ConnectionManager, ident: &str) -> R<Vec<
 /// `recent-logs`: the latest `max` log entries of a job, merged with job data.
 pub async fn recent_lines(con: &mut ConnectionManager, ident: &str, max: i64) -> R<Vec<String>> {
     let job = hgetall(con, ident).await?;
-    let Some(log_key) = field(&job, "log_key") else { return Ok(Vec::new()) };
-    let entries: Vec<String> = redis::cmd("ZRANGE").arg(log_key).arg(-max).arg(-1).query_async(con).await?;
-    Ok(entries.iter().flat_map(|e| parse_entries(e)).map(|e| aggregate(e, &job, ident).to_string()).collect())
+    let Some(log_key) = field(&job, "log_key") else {
+        return Ok(Vec::new());
+    };
+    let entries: Vec<String> = redis::cmd("ZRANGE")
+        .arg(log_key)
+        .arg(-max)
+        .arg(-1)
+        .query_async(con)
+        .await?;
+    Ok(entries
+        .iter()
+        .flat_map(|e| parse_entries(e))
+        .map(|e| aggregate(e, &job, ident).to_string())
+        .collect())
 }
 
 /// Log entries are trimmed once this many are outstanding.
@@ -132,13 +185,8 @@ pub const TRIM_THRESHOLD: f64 = 500.0;
 /// `trim-logs`: removes log entries every consumer has processed and returns
 /// them as `IDENT ENTRY` lines.  A finished job's whole log is trimmed.
 pub async fn trim(con: &mut ConnectionManager, ident: &str) -> R<Vec<String>> {
-    let (log_key, finished_at, analyzed, broadcasted, trimmed): (
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    ) = redis::cmd("HMGET")
+    type Fields = [Option<String>; 5];
+    let [log_key, finished_at, analyzed, broadcasted, trimmed]: Fields = redis::cmd("HMGET")
         .arg(ident)
         .arg("log_key")
         .arg("finished_at")
@@ -147,7 +195,9 @@ pub async fn trim(con: &mut ConnectionManager, ident: &str) -> R<Vec<String>> {
         .arg("last_trimmed_log_entry")
         .query_async(con)
         .await?;
-    let Some(log_key) = log_key else { return Ok(Vec::new()) };
+    let Some(log_key) = log_key else {
+        return Ok(Vec::new());
+    };
     let f = |s: Option<String>| ruby::opt_to_f(s.as_deref());
     let min_last = f(analyzed).min(f(broadcasted));
     let last_trimmed = f(trimmed);
@@ -161,10 +211,28 @@ pub async fn trim(con: &mut ConnectionManager, ident: &str) -> R<Vec<String>> {
     };
 
     let from = float_to_s(last_trimmed);
-    let entries: Vec<String> = redis::cmd("ZRANGEBYSCORE").arg(&log_key).arg(&from).arg(&upto).query_async(con).await?;
-    redis::cmd("ZREMRANGEBYSCORE").arg(&log_key).arg(&from).arg(&upto).exec_async(con).await?;
-    redis::cmd("HSET").arg(ident).arg("last_trimmed_log_entry").arg(&upto).exec_async(con).await?;
-    Ok(entries.into_iter().map(|l| format!("{ident} {l}")).collect())
+    let entries: Vec<String> = redis::cmd("ZRANGEBYSCORE")
+        .arg(&log_key)
+        .arg(&from)
+        .arg(&upto)
+        .query_async(con)
+        .await?;
+    redis::cmd("ZREMRANGEBYSCORE")
+        .arg(&log_key)
+        .arg(&from)
+        .arg(&upto)
+        .exec_async(con)
+        .await?;
+    redis::cmd("HSET")
+        .arg(ident)
+        .arg("last_trimmed_log_entry")
+        .arg(&upto)
+        .exec_async(con)
+        .await?;
+    Ok(entries
+        .into_iter()
+        .map(|l| format!("{ident} {l}"))
+        .collect())
 }
 
 /// `set-watermarks`: rounds `items_queued` up to the next multiple of this.
@@ -175,8 +243,12 @@ pub fn next_watermark(val: i64, increment: i64) -> i64 {
 }
 
 pub async fn set_watermark(con: &mut ConnectionManager, ident: &str) -> R {
-    let (w, q): (Option<String>, Option<String>) =
-        redis::cmd("HMGET").arg(ident).arg("next_watermark").arg("items_queued").query_async(con).await?;
+    let (w, q): (Option<String>, Option<String>) = redis::cmd("HMGET")
+        .arg(ident)
+        .arg("next_watermark")
+        .arg("items_queued")
+        .query_async(con)
+        .await?;
     let Some(q) = q else { return Ok(()) };
     let watermark = ruby::opt_to_i(w.as_deref());
     let queued = ruby::to_i(&q);
@@ -192,21 +264,37 @@ pub async fn set_watermark(con: &mut ConnectionManager, ident: &str) -> R {
 }
 
 /// `record-jobs`: stores finished, not yet recorded jobs in CouchDB.
-pub async fn record(con: &mut ConnectionManager, db: &archivebot::couchdb::Couchdb, ident: &str) -> R {
-    let (finished_at, recorded_at): (Option<String>, Option<String>) =
-        redis::cmd("HMGET").arg(ident).arg("finished_at").arg("recorded_at").query_async(con).await?;
+pub async fn record(
+    con: &mut ConnectionManager,
+    db: &archivebot::couchdb::Couchdb,
+    ident: &str,
+) -> R {
+    let (finished_at, recorded_at): (Option<String>, Option<String>) = redis::cmd("HMGET")
+        .arg(ident)
+        .arg("finished_at")
+        .arg("recorded_at")
+        .query_async(con)
+        .await?;
     if finished_at.is_none() || recorded_at.is_some() {
         return Ok(());
     }
     let hash = hgetall(con, ident).await?;
-    let mut doc: Map<String, Value> = hash.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+    let mut doc: Map<String, Value> = hash
+        .iter()
+        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+        .collect();
     doc.insert("ident".into(), Value::String(ident.to_string()));
     doc.insert("type".into(), Value::String("job".into()));
     let doc_id = format!("{ident}:{}", field(&hash, "queued_at").unwrap_or(""));
 
     let resp = db.put(&doc_id, &Value::Object(doc)).await?;
     if resp.success() {
-        redis::cmd("HSET").arg(ident).arg("recorded_at").arg(unix_time() as i64).exec_async(con).await?;
+        redis::cmd("HSET")
+            .arg(ident)
+            .arg("recorded_at")
+            .arg(unix_time() as i64)
+            .exec_async(con)
+            .await?;
     }
     eprintln!("PUT {}/{doc_id} {}", db.url(), resp.status.as_u16());
     Ok(())
@@ -214,7 +302,12 @@ pub async fn record(con: &mut ConnectionManager, db: &archivebot::couchdb::Couch
 
 /// `status-report`: working jobs with their pipelines' health data.
 pub async fn status_report(con: &mut ConnectionManager) -> R<Value> {
-    let idents: Vec<String> = redis::cmd("LRANGE").arg("working").arg(0).arg(-1).query_async(con).await?;
+    let idents: Vec<String> = redis::cmd("LRANGE")
+        .arg("working")
+        .arg(0)
+        .arg(-1)
+        .query_async(con)
+        .await?;
     let mut out = Vec::new();
     let mut pipelines: std::collections::HashMap<String, Value> = Default::default();
     for ident in idents {
@@ -227,7 +320,8 @@ pub async fn status_report(con: &mut ConnectionManager) -> R<Value> {
                 Some(p) => p.clone(),
                 None => {
                     let h = hgetall(con, pid).await?;
-                    let p = Value::Object(h.into_iter().map(|(k, v)| (k, Value::String(v))).collect());
+                    let p =
+                        Value::Object(h.into_iter().map(|(k, v)| (k, Value::String(v))).collect());
                     pipelines.insert(pid.to_string(), p.clone());
                     p
                 }
@@ -236,9 +330,15 @@ pub async fn status_report(con: &mut ConnectionManager) -> R<Value> {
         };
         let mut m = Map::new();
         m.insert("ident".into(), Value::String(ident.clone()));
-        m.insert("ts".into(), field(&rec, "ts").map_or(Value::Null, |s| Value::String(s.into())));
+        m.insert(
+            "ts".into(),
+            field(&rec, "ts").map_or(Value::Null, |s| Value::String(s.into())),
+        );
         m.insert("pipeline".into(), pipeline);
-        m.insert("queued_at".into(), field(&rec, "queued_at").map_or(Value::Null, |s| Value::String(s.into())));
+        m.insert(
+            "queued_at".into(),
+            field(&rec, "queued_at").map_or(Value::Null, |s| Value::String(s.into())),
+        );
         out.push(Value::Object(m));
     }
     Ok(Value::Array(out))
@@ -250,7 +350,11 @@ pub fn reverse_pending(redis_url: &str) -> R<bool> {
     // WATCH needs a dedicated connection.
     let mut con = redis::Client::open(redis_url)?.get_connection()?;
     redis::cmd("WATCH").arg("pending").exec(&mut con)?;
-    let all: Vec<String> = redis::cmd("LRANGE").arg("pending").arg(0).arg(-1).query(&mut con)?;
+    let all: Vec<String> = redis::cmd("LRANGE")
+        .arg("pending")
+        .arg(0)
+        .arg(-1)
+        .query(&mut con)?;
     if all.is_empty() {
         redis::cmd("UNWATCH").exec(&mut con)?;
         return Ok(true);
@@ -261,7 +365,13 @@ pub fn reverse_pending(redis_url: &str) -> R<bool> {
     for ident in &all {
         pipe.cmd("LPUSH").arg("pending-new").arg(ident).ignore();
     }
-    pipe.cmd("DEL").arg("pending").ignore().cmd("RENAME").arg("pending-new").arg("pending").ignore();
+    pipe.cmd("DEL")
+        .arg("pending")
+        .ignore()
+        .cmd("RENAME")
+        .arg("pending-new")
+        .arg("pending")
+        .ignore();
     // EXEC returns nil if the watched key changed.
     let res: Option<()> = pipe.query(&mut con)?;
     Ok(res.is_some())
@@ -323,11 +433,17 @@ mod tests {
     fn aggregation_appends_job_data_with_ident() {
         let job = vec![("url".to_string(), "http://x/".to_string())];
         let v = aggregate(json!({"type": "download", "job_data": 1}), &job, "abc");
-        assert_eq!(v.to_string(), r#"{"type":"download","job_data":{"url":"http://x/","ident":"abc"}}"#);
+        assert_eq!(
+            v.to_string(),
+            r#"{"type":"download","job_data":{"url":"http://x/","ident":"abc"}}"#
+        );
     }
 
     #[test]
     fn concatenated_json_is_split() {
-        assert_eq!(parse_entries(r#"{"a":1}{"b":2}"#), vec![json!({"a":1}), json!({"b":2})]);
+        assert_eq!(
+            parse_entries(r#"{"a":1}{"b":2}"#),
+            vec![json!({"a":1}), json!({"b":2})]
+        );
     }
 }

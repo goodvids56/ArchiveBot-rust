@@ -42,7 +42,8 @@ pub struct TwitterConfig {
 
 impl TwitterConfig {
     pub fn load(path: &Path) -> anyhow::Result<Self> {
-        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))
     }
 }
@@ -69,7 +70,9 @@ impl Tweeter {
     pub async fn connect(redis: ConnectionManager, config: TwitterConfig) -> anyhow::Result<Self> {
         let t = Tweeter {
             redis,
-            http: reqwest::Client::builder().user_agent("ArchiveBot").build()?,
+            http: reqwest::Client::builder()
+                .user_agent("ArchiveBot")
+                .build()?,
             credentials: oauth1::Credentials {
                 consumer_key: config.consumer_key,
                 consumer_secret: config.consumer_secret,
@@ -92,7 +95,10 @@ impl Tweeter {
         let resp = self
             .http
             .get(&url)
-            .header("Authorization", self.credentials.authorization("GET", &url, &[]))
+            .header(
+                "Authorization",
+                self.credentials.authorization("GET", &url, &[]),
+            )
             .send()
             .await?;
         let status = resp.status();
@@ -106,7 +112,9 @@ impl Tweeter {
     /// Queues the message for a job's update, unless it was already queued
     /// or posted.
     pub async fn process(&self, job: &Job) -> redis::RedisResult<()> {
-        let Some(message) = message_for(job) else { return Ok(()) };
+        let Some(message) = message_for(job) else {
+            return Ok(());
+        };
         if self.queued(&message).await? || self.posted(&message).await? {
             return Ok(());
         }
@@ -122,7 +130,11 @@ impl Tweeter {
 
     async fn score(&self, key: &str, message: &str) -> redis::RedisResult<bool> {
         let mut con = self.redis.clone();
-        let score: Option<f64> = redis::cmd("ZSCORE").arg(key).arg(message).query_async(&mut con).await?;
+        let score: Option<f64> = redis::cmd("ZSCORE")
+            .arg(key)
+            .arg(message)
+            .query_async(&mut con)
+            .await?;
         Ok(score.is_some())
     }
 
@@ -138,20 +150,36 @@ impl Tweeter {
         let time = unix_time() as i64 - DONE_RETENTION_SECS;
         debug!("Removing old messages older than {time}.");
         let mut con = self.redis.clone();
-        redis::cmd("ZREMRANGEBYSCORE").arg(REDIS_KEY_DONE).arg(0).arg(time).query_async(&mut con).await
+        redis::cmd("ZREMRANGEBYSCORE")
+            .arg(REDIS_KEY_DONE)
+            .arg(0)
+            .arg(time)
+            .query_async(&mut con)
+            .await
     }
 
     /// Posts every queued message, oldest first, pausing between tweets.
     pub async fn process_queue(&self) -> redis::RedisResult<()> {
         let mut con = self.redis.clone();
         loop {
-            let next: Vec<String> = redis::cmd("ZRANGE").arg(REDIS_KEY_QUEUE).arg(0).arg(0).query_async(&mut con).await?;
-            let Some(message) = next.into_iter().next() else { return Ok(()) };
+            let next: Vec<String> = redis::cmd("ZRANGE")
+                .arg(REDIS_KEY_QUEUE)
+                .arg(0)
+                .arg(0)
+                .query_async(&mut con)
+                .await?;
+            let Some(message) = next.into_iter().next() else {
+                return Ok(());
+            };
             if !self.posted(&message).await? {
                 self.post_message(&message).await?;
                 tokio::time::sleep(TWEET_DELAY).await;
             }
-            let () = redis::cmd("ZREM").arg(REDIS_KEY_QUEUE).arg(&message).query_async(&mut con).await?;
+            let () = redis::cmd("ZREM")
+                .arg(REDIS_KEY_QUEUE)
+                .arg(&message)
+                .query_async(&mut con)
+                .await?;
         }
     }
 
@@ -174,7 +202,12 @@ impl Tweeter {
             }
         }
         let mut con = self.redis.clone();
-        redis::cmd("ZADD").arg(REDIS_KEY_DONE).arg(unix_time() as i64).arg(message).query_async(&mut con).await
+        redis::cmd("ZADD")
+            .arg(REDIS_KEY_DONE)
+            .arg(unix_time() as i64)
+            .arg(message)
+            .query_async(&mut con)
+            .await
     }
 
     async fn tweet(&self, message: &str) -> anyhow::Result<()> {
@@ -182,7 +215,10 @@ impl Tweeter {
         let resp = self
             .http
             .post(&url)
-            .header("Authorization", self.credentials.authorization("POST", &url, &[]))
+            .header(
+                "Authorization",
+                self.credentials.authorization("POST", &url, &[]),
+            )
             .json(&json!({ "text": message }))
             .send()
             .await?;

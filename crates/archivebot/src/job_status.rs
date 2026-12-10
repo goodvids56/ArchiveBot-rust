@@ -47,7 +47,10 @@ pub fn status_lines(job: &Job, ttl: i64) -> Vec<String> {
     }
 
     if ttl != -1 {
-        rep.push(format!("Eligible for rearchival in {}.", formatted_ttl(ttl)));
+        rep.push(format!(
+            "Eligible for rearchival in {}.",
+            formatted_ttl(ttl)
+        ));
     }
 
     rep

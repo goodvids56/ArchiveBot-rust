@@ -22,7 +22,11 @@ struct Opts {
     redis: String,
 
     /// URL of CouchDB history database
-    #[arg(long, env = "COUCHDB_URL", default_value = "http://localhost:5984/archivebot")]
+    #[arg(
+        long,
+        env = "COUCHDB_URL",
+        default_value = "http://localhost:5984/archivebot"
+    )]
     db: String,
 
     /// Credentials for history database (USERNAME:PASSWORD)
@@ -59,11 +63,15 @@ async fn main() -> anyhow::Result<()> {
         .init();
     let opts = Opts::parse();
 
-    let redis = redis_util::connect(&opts.redis).await.context("connecting to Redis")?;
+    let redis = redis_util::connect(&opts.redis)
+        .await
+        .context("connecting to Redis")?;
     let credentials = opts.db_credentials.as_deref().map(Credentials::parse);
 
     let tweeter = match &opts.twitter_config {
-        Some(path) => Some(Arc::new(Tweeter::connect(redis.clone(), TwitterConfig::load(path)?).await?)),
+        Some(path) => Some(Arc::new(
+            Tweeter::connect(redis.clone(), TwitterConfig::load(path)?).await?,
+        )),
         None => None,
     };
 
@@ -74,8 +82,15 @@ async fn main() -> anyhow::Result<()> {
         tasks.spawn(async move { t.run().await });
     }
 
-    for (sub, prefix) in [("ignore_patterns", "ignore_patterns"), ("user_agents", "user_agents")] {
-        let updater = DocUpdater::new(opts.db_dir.join(sub), prefix, Couchdb::new(&opts.db, credentials.clone())?);
+    for (sub, prefix) in [
+        ("ignore_patterns", "ignore_patterns"),
+        ("user_agents", "user_agents"),
+    ] {
+        let updater = DocUpdater::new(
+            opts.db_dir.join(sub),
+            prefix,
+            Couchdb::new(&opts.db, credentials.clone())?,
+        );
         let sync = opts.sync;
         tasks.spawn(async move {
             if sync && let Err(e) = updater.sync_all().await {

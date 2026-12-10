@@ -20,7 +20,11 @@ impl WpullArgs {
     /// Returns the arguments, and messages to log about them.
     pub fn realize(&self, item: &ItemData) -> (Vec<String>, Vec<String>) {
         let mut log = Vec::new();
-        let user_agent = item.user_agent.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| self.default_user_agent.clone());
+        let user_agent = item
+            .user_agent
+            .clone()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| self.default_user_agent.clone());
         let s = |v: &str| v.to_string();
 
         let mut args: Vec<String> = vec![
@@ -64,7 +68,10 @@ impl WpullArgs {
             s("--warc-header"),
             s("downloaded-by: ArchiveBot"),
             s("--warc-header"),
-            format!("archivebot-job-ident: {}", item.ident.as_deref().unwrap_or("")),
+            format!(
+                "archivebot-job-ident: {}",
+                item.ident.as_deref().unwrap_or("")
+            ),
             s("--warc-move"),
             s(&self.finished_warcs_dir),
             s("--python-script"),
@@ -82,7 +89,9 @@ impl WpullArgs {
             s("10k"),
         ];
 
-        if item.url.starts_with("http://www.reddit.com/") || item.url.starts_with("https://www.reddit.com/") {
+        if item.url.starts_with("http://www.reddit.com/")
+            || item.url.starts_with("https://www.reddit.com/")
+        {
             args.extend([s("--header"), s("Cookie: over18=1")]);
         }
 
@@ -236,7 +245,9 @@ mod tests {
         item.phantomjs_wait = Some("2.0".into());
         item.no_phantomjs_smart_scroll = Some("true".into());
         let (a, log) = args.realize(&item);
-        assert!(a.join(" ").ends_with("--phantomjs --phantomjs-scroll 100 --phantomjs-wait 2.0 --no-phantomjs-smart-scroll"));
+        assert!(a.join(" ").ends_with(
+            "--phantomjs --phantomjs-scroll 100 --phantomjs-wait 2.0 --no-phantomjs-smart-scroll"
+        ));
         assert_eq!(log[0], "Telling wpull to use PhantomJS.");
     }
 

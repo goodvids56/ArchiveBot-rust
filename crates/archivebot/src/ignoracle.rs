@@ -105,16 +105,21 @@ impl Ignoracle {
     }
 
     /// Returns the first pattern that matches `url`, if any.
-    pub fn ignores(&self, url: &str, primary_url: Option<&str>, primary_netloc: Option<&str>) -> Option<&str> {
+    pub fn ignores(
+        &self,
+        url: &str,
+        primary_url: Option<&str>,
+        primary_netloc: Option<&str>,
+    ) -> Option<&str> {
         let pu = fancy_regex::escape(primary_url.unwrap_or(""));
         let ph = fancy_regex::escape(primary_netloc.unwrap_or(""));
         for p in &self.patterns {
             let matched = match &p.compiled {
                 Compiled::Static(Some(r)) => r.is_match(url).unwrap_or(false),
                 Compiled::Static(None) => false,
-                Compiled::Parameterized => {
-                    self.expanded(&p.source, &pu, &ph).is_some_and(|r| r.is_match(url).unwrap_or(false))
-                }
+                Compiled::Parameterized => self
+                    .expanded(&p.source, &pu, &ph)
+                    .is_some_and(|r| r.is_match(url).unwrap_or(false)),
             };
             if matched {
                 return Some(&p.source);
@@ -128,8 +133,11 @@ impl Ignoracle {
 /// computes it: everything between `//` and the next `/`, `?` or `#`.
 pub fn netloc(url: &str) -> &str {
     let rest = match url.find(':') {
-        Some(i) if i > 0
-            && url[..i].bytes().all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c)) =>
+        Some(i)
+            if i > 0
+                && url[..i]
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c)) =>
         {
             &url[i + 1..]
         }
@@ -154,7 +162,11 @@ pub struct PrimaryParams {
     pub primary_netloc: Option<String>,
 }
 
-pub fn parameterize_record_info(level: Option<i64>, url: Option<&str>, top_url: Option<&str>) -> PrimaryParams {
+pub fn parameterize_record_info(
+    level: Option<i64>,
+    url: Option<&str>,
+    top_url: Option<&str>,
+) -> PrimaryParams {
     let primary_url = if level == Some(0) { url } else { top_url };
     let primary_url = primary_url.filter(|u| !u.is_empty());
     PrimaryParams {
@@ -179,42 +191,75 @@ mod tests {
     #[test]
     fn returns_responsible_pattern() {
         let o = oracle(&[P1, P2]);
-        assert_eq!(o.ignores("http://www.example.com/foo.css?body=1", None, None), Some(P1));
-        assert_eq!(o.ignores("http://www.example.com/bar/abc/def/baz", None, None), Some(P2));
+        assert_eq!(
+            o.ignores("http://www.example.com/foo.css?body=1", None, None),
+            Some(P1)
+        );
+        assert_eq!(
+            o.ignores("http://www.example.com/bar/abc/def/baz", None, None),
+            Some(P2)
+        );
     }
 
     #[test]
     fn skips_invalid_patterns() {
         let o = oracle(&["???", P2]);
-        assert_eq!(o.ignores("http://www.example.com/bar/abc/def/baz", None, None), Some(P2));
+        assert_eq!(
+            o.ignores("http://www.example.com/bar/abc/def/baz", None, None),
+            Some(P2)
+        );
     }
 
     #[test]
     fn supports_netloc_parameterization() {
         let p = r"{primary_netloc}/foo\.css\?";
         let o = oracle(&[p]);
-        assert_eq!(o.ignores("http://www.example.com/foo.css?body=1", None, Some("www.example.com")), Some(p));
+        assert_eq!(
+            o.ignores(
+                "http://www.example.com/foo.css?body=1",
+                None,
+                Some("www.example.com")
+            ),
+            Some(p)
+        );
     }
 
     #[test]
     fn permits_empty_brace_pairs() {
         let p = r"{primary_netloc}{}/foo\.css\?{}";
         let o = oracle(&[p]);
-        assert_eq!(o.ignores("http://www.example.com{}/foo.css?{}body=1", None, Some("www.example.com")), Some(p));
+        assert_eq!(
+            o.ignores(
+                "http://www.example.com{}/foo.css?{}body=1",
+                None,
+                Some("www.example.com")
+            ),
+            Some(p)
+        );
     }
 
     #[test]
     fn permits_empty_brace_pairs_and_regex_repetitions() {
         let p = r"{primary_netloc}{1}/foo\.css\?{}";
         let o = oracle(&[p]);
-        assert_eq!(o.ignores("http://www.example.com/foo.css?{}body=1", None, Some("www.example.com")), Some(p));
+        assert_eq!(
+            o.ignores(
+                "http://www.example.com/foo.css?{}body=1",
+                None,
+                Some("www.example.com")
+            ),
+            Some(p)
+        );
     }
 
     #[test]
     fn parameterization_skips_regex_ranges() {
         let p = r"/(.*)/(\1/){3,}";
         let o = oracle(&[p]);
-        assert_eq!(o.ignores("http://www.example.com/foo/foo/foo/foo/foo", None, None), Some(p));
+        assert_eq!(
+            o.ignores("http://www.example.com/foo/foo/foo/foo/foo", None, None),
+            Some(p)
+        );
     }
 
     #[test]
@@ -222,14 +267,24 @@ mod tests {
         let wrong = r"/(.*)/(\1/){boom}";
         let right = r"/(.*)/(\1/){3,}";
         let o = oracle(&[wrong, right]);
-        assert_eq!(o.ignores("http://www.example.com/foo/foo/foo/foo/foo", None, None), Some(right));
+        assert_eq!(
+            o.ignores("http://www.example.com/foo/foo/foo/foo/foo", None, None),
+            Some(right)
+        );
     }
 
     #[test]
     fn supports_url_parameterization() {
         let p = r"{primary_url}foo\.css\?";
         let o = oracle(&[p]);
-        assert_eq!(o.ignores("http://www.example.com/foo.css?body=1", Some("http://www.example.com/"), None), Some(p));
+        assert_eq!(
+            o.ignores(
+                "http://www.example.com/foo.css?body=1",
+                Some("http://www.example.com/"),
+                None
+            ),
+            Some(p)
+        );
     }
 
     #[test]
@@ -237,7 +292,11 @@ mod tests {
         let p = r"{primary_url}foo\.css\?";
         let o = oracle(&[p]);
         assert_eq!(
-            o.ignores("http://www.example.com/bar.css??/foo.css?body=1", Some("http://www.example.com/bar.css??/"), None),
+            o.ignores(
+                "http://www.example.com/bar.css??/foo.css?body=1",
+                Some("http://www.example.com/bar.css??/"),
+                None
+            ),
             Some(p)
         );
     }
@@ -246,13 +305,19 @@ mod tests {
     fn missing_primary_url_expands_to_empty_string() {
         let p = r"{primary_url}foo\.css\?";
         let o = oracle(&[p]);
-        assert_eq!(o.ignores("http://www.example.com/foo.css?body=1", None, None), Some(p));
+        assert_eq!(
+            o.ignores("http://www.example.com/foo.css?body=1", None, None),
+            Some(p)
+        );
     }
 
     #[test]
     fn no_match() {
         let o = oracle(&[P1, P2]);
-        assert_eq!(o.ignores("http://www.example.com/media/qux.jpg", None, None), None);
+        assert_eq!(
+            o.ignores("http://www.example.com/media/qux.jpg", None, None),
+            None
+        );
     }
 
     #[test]
@@ -271,12 +336,19 @@ mod tests {
 
     #[test]
     fn record_info_without_primary_url() {
-        assert_eq!(parameterize_record_info(None, None, None), PrimaryParams::default());
+        assert_eq!(
+            parameterize_record_info(None, None, None),
+            PrimaryParams::default()
+        );
     }
 
     #[test]
     fn netloc_includes_auth_and_port() {
-        let r = parameterize_record_info(Some(0), Some("http://foo:bar@www.example.com:8080/"), None);
-        assert_eq!(r.primary_netloc.as_deref(), Some("foo:bar@www.example.com:8080"));
+        let r =
+            parameterize_record_info(Some(0), Some("http://foo:bar@www.example.com:8080/"), None);
+        assert_eq!(
+            r.primary_netloc.as_deref(),
+            Some("foo:bar@www.example.com:8080")
+        );
     }
 }

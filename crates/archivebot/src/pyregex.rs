@@ -41,7 +41,7 @@ fn quantifier_at(chars: &[char], i: usize) -> Option<(usize, String)> {
         return None;
     }
     let spelled = match (&min[..], max.as_deref()) {
-        ("", None) => return None, // "{}" is a literal
+        ("", None) => return None,     // "{}" is a literal
         ("", Some("")) => return None, // "{,}" is a literal
         ("", Some(m)) => format!("{{0,{m}}}"),
         (n, None) => format!("{{{n}}}"),
@@ -187,6 +187,7 @@ pub fn translate(pattern: &str) -> String {
 }
 
 /// Compiles a Python-syntax pattern.
+#[allow(clippy::result_large_err)]
 pub fn compile(pattern: &str) -> Result<fancy_regex::Regex, fancy_regex::Error> {
     fancy_regex::Regex::new(&translate(pattern))
 }
@@ -217,7 +218,10 @@ mod tests {
 
     #[test]
     fn backrefs_and_lookahead() {
-        assert!(matches(r"/(.*)/(\1/){3,}", "http://www.example.com/foo/foo/foo/foo/foo"));
+        assert!(matches(
+            r"/(.*)/(\1/){3,}",
+            "http://www.example.com/foo/foo/foo/foo/foo"
+        ));
         assert!(matches(r"lang=(?!czech|english)", "?lang=german"));
         assert!(!matches(r"lang=(?!czech|english)", "?lang=english"));
         assert!(matches(r"(?P<x>ab)-(?P=x)", "ab-ab"));
@@ -229,7 +233,10 @@ mod tests {
         assert!(matches(r"\<b\>", "<b>"));
         assert!(matches(r"\0", "\0"));
         assert!(matches(r"\101", "A"));
-        assert!(matches(r"^https?://.*\meetup\.com/", "http://www.meetup.com/"));
+        assert!(matches(
+            r"^https?://.*\meetup\.com/",
+            "http://www.meetup.com/"
+        ));
         assert!(matches(r"[\b]", "\x08"));
         assert!(matches(r"(a)\1", "aa"));
         assert!(matches(r"caf\é", "café"));
@@ -262,9 +269,14 @@ mod tests {
         let mut count = 0;
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
-            let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let doc: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
             for p in doc["patterns"].as_array().unwrap() {
-                let p = p.as_str().unwrap().replace("{primary_url}", "").replace("{primary_netloc}", "");
+                let p = p
+                    .as_str()
+                    .unwrap()
+                    .replace("{primary_url}", "")
+                    .replace("{primary_netloc}", "");
                 compile(&p).unwrap_or_else(|e| panic!("{}: {p}: {e}", path.display()));
                 count += 1;
             }

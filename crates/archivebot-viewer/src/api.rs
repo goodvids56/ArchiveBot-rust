@@ -18,7 +18,11 @@ pub type ItemListing = (String, String, Option<i64>);
 
 impl Api {
     pub fn new() -> anyhow::Result<Self> {
-        Ok(Api { client: reqwest::Client::builder().user_agent("ArchiveBot Viewer").build()? })
+        Ok(Api {
+            client: reqwest::Client::builder()
+                .user_agent("ArchiveBot Viewer")
+                .build()?,
+        })
     }
 
     async fn get_json(&self, url: &str, query: &[(&str, &str)]) -> anyhow::Result<Value> {
@@ -46,7 +50,10 @@ impl Api {
                     ],
                 )
                 .await?;
-            let results = doc["response"]["docs"].as_array().cloned().unwrap_or_default();
+            let results = doc["response"]["docs"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             if results.is_empty() {
                 break;
             }
@@ -66,7 +73,9 @@ impl Api {
 
     /// The files of an item: (name, size).
     pub async fn get_item_files(&self, identifier: &str) -> anyhow::Result<Vec<(String, i64)>> {
-        let doc = self.get_json(&format!("{ITEM_URL}{identifier}"), &[("output", "json")]).await?;
+        let doc = self
+            .get_json(&format!("{ITEM_URL}{identifier}"), &[("output", "json")])
+            .await?;
         let mut files = Vec::new();
         if let Some(map) = doc["files"].as_object() {
             for (name, info) in map {
@@ -81,9 +90,21 @@ impl Api {
         Ok(files)
     }
 
-    pub async fn download_item_file(&self, identifier: &str, filename: &str) -> anyhow::Result<Vec<u8>> {
+    pub async fn download_item_file(
+        &self,
+        identifier: &str,
+        filename: &str,
+    ) -> anyhow::Result<Vec<u8>> {
         let url = format!("{DOWNLOAD_URL}{identifier}/{filename}");
         info!("Fetch {url}");
-        Ok(self.client.get(&url).send().await?.error_for_status()?.bytes().await?.to_vec())
+        Ok(self
+            .client
+            .get(&url)
+            .send()
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await?
+            .to_vec())
     }
 }

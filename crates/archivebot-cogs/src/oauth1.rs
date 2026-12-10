@@ -6,7 +6,11 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use sha1::Sha1;
 
 /// RFC 3986 unreserved characters are left alone; everything else is encoded.
-const STRICT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
+const STRICT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 pub fn encode(s: &str) -> String {
     utf8_percent_encode(s, STRICT).to_string()
@@ -27,7 +31,9 @@ impl Credentials {
         let nonce: String = {
             use rand::Rng;
             let mut rng = rand::rng();
-            (0..32).map(|_| rng.sample(rand::distr::Alphanumeric) as char).collect()
+            (0..32)
+                .map(|_| rng.sample(rand::distr::Alphanumeric) as char)
+                .collect()
         };
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -54,19 +60,40 @@ impl Credentials {
             ("oauth_version", "1.0"),
         ];
 
-        let mut all: Vec<(String, String)> =
-            oauth.iter().chain(params.iter()).map(|(k, v)| (encode(k), encode(v))).collect();
+        let mut all: Vec<(String, String)> = oauth
+            .iter()
+            .chain(params.iter())
+            .map(|(k, v)| (encode(k), encode(v)))
+            .collect();
         all.sort();
-        let param_string = all.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
-        let base = format!("{}&{}&{}", method.to_ascii_uppercase(), encode(url), encode(&param_string));
-        let key = format!("{}&{}", encode(&self.consumer_secret), encode(&self.token_secret));
+        let param_string = all
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join("&");
+        let base = format!(
+            "{}&{}&{}",
+            method.to_ascii_uppercase(),
+            encode(url),
+            encode(&param_string)
+        );
+        let key = format!(
+            "{}&{}",
+            encode(&self.consumer_secret),
+            encode(&self.token_secret)
+        );
 
-        let mut mac = Hmac::<Sha1>::new_from_slice(key.as_bytes()).expect("HMAC accepts any key length");
+        let mut mac =
+            Hmac::<Sha1>::new_from_slice(key.as_bytes()).expect("HMAC accepts any key length");
         mac.update(base.as_bytes());
-        let signature = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
+        let signature =
+            base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
 
         oauth.push(("oauth_signature", &signature));
-        let fields: Vec<String> = oauth.iter().map(|(k, v)| format!("{}=\"{}\"", encode(k), encode(v))).collect();
+        let fields: Vec<String> = oauth
+            .iter()
+            .map(|(k, v)| format!("{}=\"{}\"", encode(k), encode(v)))
+            .collect();
         format!("OAuth {}", fields.join(", "))
     }
 }
@@ -87,10 +114,19 @@ mod tests {
         let header = c.authorization_with(
             "post",
             "https://api.twitter.com/1.1/statuses/update.json",
-            &[("include_entities", "true"), ("status", "Hello Ladies + Gentlemen, a signed OAuth request!")],
+            &[
+                ("include_entities", "true"),
+                (
+                    "status",
+                    "Hello Ladies + Gentlemen, a signed OAuth request!",
+                ),
+            ],
             "kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg",
             "1318622958",
         );
-        assert!(header.contains("oauth_signature=\"hCtSmYh%2BiHYCEqBWrE7C7hYmtUk%3D\""), "{header}");
+        assert!(
+            header.contains("oauth_signature=\"hCtSmYh%2BiHYCEqBWrE7C7hYmtUk%3D\""),
+            "{header}"
+        );
     }
 }

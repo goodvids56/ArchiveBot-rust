@@ -17,7 +17,9 @@ const WAIT: Duration = Duration::from_secs(10);
 fn should_upload(basename: &str) -> bool {
     assert!(!basename.contains('/'), "{basename}");
     !basename.starts_with('.')
-        && (basename.ends_with(".warc.gz") || basename.ends_with(".json") || basename.ends_with(".txt"))
+        && (basename.ends_with(".warc.gz")
+            || basename.ends_with(".json")
+            || basename.ends_with(".txt"))
 }
 
 fn main() -> anyhow::Result<()> {

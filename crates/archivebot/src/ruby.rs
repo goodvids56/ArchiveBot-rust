@@ -104,14 +104,22 @@ pub fn float_to_s(f: f64) -> String {
         return "NaN".into();
     }
     if f.is_infinite() {
-        return if f > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+        return if f > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
     }
     let abs = f.abs();
     if abs != 0.0 && !(1e-4..1e16).contains(&abs) {
         // Ruby: 1.0e-05, 1.5e+20
         let formatted = format!("{f:e}");
         let (mantissa, exp) = formatted.split_once('e').expect("exponent");
-        let mantissa = if mantissa.contains('.') { mantissa.to_string() } else { format!("{mantissa}.0") };
+        let mantissa = if mantissa.contains('.') {
+            mantissa.to_string()
+        } else {
+            format!("{mantissa}.0")
+        };
         let exp: i32 = exp.parse().expect("exponent digits");
         let sign = if exp < 0 { '-' } else { '+' };
         return format!("{mantissa}e{sign}{:02}", exp.abs());
@@ -133,7 +141,9 @@ pub fn truthy(v: Option<&Value>) -> bool {
 /// `#to_i` on a JSON value as Ruby would see it.
 pub fn value_to_i(v: Option<&Value>) -> i64 {
     match v {
-        Some(Value::Number(n)) => n.as_i64().unwrap_or_else(|| n.as_f64().map(|f| f as i64).unwrap_or(0)),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .unwrap_or_else(|| n.as_f64().map(|f| f as i64).unwrap_or(0)),
         Some(Value::String(s)) => to_i(s),
         _ => 0,
     }

@@ -94,7 +94,9 @@ pub fn parse(params: Option<&str>) -> Result<JobOptions, UnknownOptionError> {
             return Err(UnknownOptionError(format!("unknown argument '--{name}'")));
         };
         if !seen.insert(name) {
-            return Err(UnknownOptionError(format!("option '--{name}' specified multiple times")));
+            return Err(UnknownOptionError(format!(
+                "option '--{name}' specified multiple times"
+            )));
         }
 
         let value = match kind {
@@ -105,7 +107,11 @@ pub fn parse(params: Option<&str>) -> Result<JobOptions, UnknownOptionError> {
                     i += 1;
                     Some(words[i - 1].to_string())
                 }
-                None => return Err(UnknownOptionError(format!("option '--{name}' needs a parameter"))),
+                None => {
+                    return Err(UnknownOptionError(format!(
+                        "option '--{name}' needs a parameter"
+                    )));
+                }
             },
         };
 
@@ -115,17 +121,23 @@ pub fn parse(params: Option<&str>) -> Result<JobOptions, UnknownOptionError> {
             ("no-offsite-links", ..) => opts.no_offsite_links = true,
             ("phantomjs-scroll", _, Some(v)) => {
                 if !is_integer(&v) {
-                    return Err(UnknownOptionError(format!("option '--{name}' needs an integer")));
+                    return Err(UnknownOptionError(format!(
+                        "option '--{name}' needs an integer"
+                    )));
                 }
                 opts.phantomjs_scroll = Some(v.replace('_', "").parse().unwrap_or(i64::MAX));
             }
             ("phantomjs-wait", _, Some(v)) => {
                 if !is_float(&v) {
-                    return Err(UnknownOptionError(format!("option '--{name}' needs a floating-point number")));
+                    return Err(UnknownOptionError(format!(
+                        "option '--{name}' needs a floating-point number"
+                    )));
                 }
                 opts.phantomjs_wait = Some(v.parse().unwrap_or(0.0));
             }
-            ("ignore-sets", _, Some(v)) => opts.ignore_sets = Some(v.split(',').map(str::to_string).collect()),
+            ("ignore-sets", _, Some(v)) => {
+                opts.ignore_sets = Some(v.split(',').map(str::to_string).collect())
+            }
             ("pipeline", _, Some(v)) => opts.pipeline = Some(v),
             ("user-agent-alias", _, Some(v)) => opts.user_agent_alias = Some(v),
             _ => unreachable!(),
@@ -150,15 +162,27 @@ mod tests {
         assert_eq!(p("--phantomjs-wait=4.25").phantomjs_wait, Some(4.25));
         assert!(p("--no-phantomjs-smart-scroll").no_phantomjs_smart_scroll);
         assert!(p("--no-offsite-links").no_offsite_links);
-        assert_eq!(p("--ignore-sets=A,B").ignore_sets, Some(vec!["A".to_string(), "B".to_string()]));
+        assert_eq!(
+            p("--ignore-sets=A,B").ignore_sets,
+            Some(vec!["A".to_string(), "B".to_string()])
+        );
         assert_eq!(p("--pipeline=ID").pipeline.as_deref(), Some("ID"));
-        assert_eq!(p("--user-agent-alias=firefox").user_agent_alias.as_deref(), Some("firefox"));
+        assert_eq!(
+            p("--user-agent-alias=firefox").user_agent_alias.as_deref(),
+            Some("firefox")
+        );
     }
 
     #[test]
     fn space_separated_values() {
-        assert_eq!(p("--pipeline ID --phantomjs").pipeline.as_deref(), Some("ID"));
-        assert_eq!(p("--ignore-sets blogs,forums").ignore_sets.unwrap().len(), 2);
+        assert_eq!(
+            p("--pipeline ID --phantomjs").pipeline.as_deref(),
+            Some("ID")
+        );
+        assert_eq!(
+            p("--ignore-sets blogs,forums").ignore_sets.unwrap().len(),
+            2
+        );
     }
 
     #[test]
@@ -175,9 +199,29 @@ mod tests {
 
     #[test]
     fn bad_values() {
-        assert!(parse(Some("--phantomjs-scroll=ten")).unwrap_err().0.contains("integer"));
-        assert!(parse(Some("--phantomjs-wait=x")).unwrap_err().0.contains("floating-point"));
-        assert!(parse(Some("--pipeline")).unwrap_err().0.contains("needs a parameter"));
-        assert!(parse(Some("--pipeline=a --pipeline=b")).unwrap_err().0.contains("multiple times"));
+        assert!(
+            parse(Some("--phantomjs-scroll=ten"))
+                .unwrap_err()
+                .0
+                .contains("integer")
+        );
+        assert!(
+            parse(Some("--phantomjs-wait=x"))
+                .unwrap_err()
+                .0
+                .contains("floating-point")
+        );
+        assert!(
+            parse(Some("--pipeline"))
+                .unwrap_err()
+                .0
+                .contains("needs a parameter")
+        );
+        assert!(
+            parse(Some("--pipeline=a --pipeline=b"))
+                .unwrap_err()
+                .0
+                .contains("multiple times")
+        );
     }
 }

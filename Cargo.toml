@@ -10,7 +10,7 @@ members = [
     "crates/archivebot-wpull",
     "crates/archivebot-viewer",
     "crates/dupespotter",
-    # "crates/archivebot-integration",
+    "crates/archivebot-integration",
 ]
 
 [workspace.package]

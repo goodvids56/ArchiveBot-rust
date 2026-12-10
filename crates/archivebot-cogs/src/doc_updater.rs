@@ -29,7 +29,10 @@ pub struct DocUpdater {
 
 /// The document id for a file: `PREFIX:BASENAME-WITHOUT-EXTENSION`.
 pub fn id_from_path(prefix: &str, path: &Path) -> String {
-    let stem = path.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy())
+        .unwrap_or_default();
     format!("{prefix}:{stem}")
 }
 
@@ -39,7 +42,11 @@ fn is_json(path: &Path) -> bool {
 
 impl DocUpdater {
     pub fn new(dir: PathBuf, prefix: impl Into<String>, db: Couchdb) -> Self {
-        DocUpdater { dir, prefix: prefix.into(), db }
+        DocUpdater {
+            dir,
+            prefix: prefix.into(),
+            db,
+        }
     }
 
     /// Uploads every document in the directory.
@@ -59,16 +66,21 @@ impl DocUpdater {
     /// Watches the directory until the process exits.
     pub async fn watch(&self) -> anyhow::Result<()> {
         let (tx, mut rx) = mpsc::unbounded_channel();
-        let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
-            Ok(event) => {
-                for path in event.paths {
-                    let _ = tx.send(path);
+        let mut watcher =
+            notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
+                Ok(event) => {
+                    for path in event.paths {
+                        let _ = tx.send(path);
+                    }
                 }
-            }
-            Err(e) => error!("file watch error: {e}"),
-        })?;
+                Err(e) => error!("file watch error: {e}"),
+            })?;
         watcher.watch(&self.dir, RecursiveMode::NonRecursive)?;
-        info!("watching {} for {} documents", self.dir.display(), self.prefix);
+        info!(
+            "watching {} for {} documents",
+            self.dir.display(),
+            self.prefix
+        );
 
         while let Some(first) = rx.recv().await {
             let mut pending = BTreeSet::from([first]);
@@ -77,7 +89,11 @@ impl DocUpdater {
                 pending.insert(p);
             }
             for path in pending.into_iter().filter(|p| is_json(p)) {
-                let result = if path.exists() { self.add(&path).await } else { self.delete(&path).await };
+                let result = if path.exists() {
+                    self.add(&path).await
+                } else {
+                    self.delete(&path).await
+                };
                 if let Err(e) = result {
                     error!("updating {}: {e:#}", path.display());
                 }
@@ -89,7 +105,8 @@ impl DocUpdater {
     pub async fn add(&self, path: &Path) -> anyhow::Result<()> {
         let id = id_from_path(&self.prefix, path);
         let text = tokio::fs::read_to_string(path).await?;
-        let mut doc: Value = serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        let mut doc: Value =
+            serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
         let (_, rev) = self.db.head_rev(&id).await?;
         if let (Some(rev), Some(obj)) = (rev, doc.as_object_mut()) {
             obj.insert("_rev".into(), Value::String(rev));
@@ -114,7 +131,16 @@ mod tests {
 
     #[test]
     fn ids_come_from_file_names() {
-        assert_eq!(id_from_path("ignore_patterns", Path::new("/x/db/ignore_patterns/global.json")), "ignore_patterns:global");
-        assert_eq!(id_from_path("user_agents", Path::new("db/user_agents/firefox.json")), "user_agents:firefox");
+        assert_eq!(
+            id_from_path(
+                "ignore_patterns",
+                Path::new("/x/db/ignore_patterns/global.json")
+            ),
+            "ignore_patterns:global"
+        );
+        assert_eq!(
+            id_from_path("user_agents", Path::new("db/user_agents/firefox.json")),
+            "user_agents:firefox"
+        );
     }
 }

@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[[bin]]
+name = "archivebot"
+path = "src/main.rs"
+
 [dependencies]
 archivebot.workspace = true
 anyhow.workspace = true

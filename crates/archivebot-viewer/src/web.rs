@@ -34,7 +34,10 @@ pub fn templates() -> Environment<'static> {
         ("item.html", include_str!("../templates/item.html")),
         ("jobs.html", include_str!("../templates/jobs.html")),
         ("job.html", include_str!("../templates/job.html")),
-        ("cost_leaderboard.html", include_str!("../templates/cost_leaderboard.html")),
+        (
+            "cost_leaderboard.html",
+            include_str!("../templates/cost_leaderboard.html"),
+        ),
     ] {
         env.add_template(name, src).expect("viewer template");
     }
@@ -58,7 +61,11 @@ pub fn router(state: AppState) -> Router {
         .route("/costs", get(costs))
         .route("/api/v1/search.json", get(api_search))
         .with_state(state);
-    if p == "/" { routes } else { Router::new().nest(p.trim_end_matches('/'), routes) }
+    if p == "/" {
+        routes
+    } else {
+        Router::new().nest(p.trim_end_matches('/'), routes)
+    }
 }
 
 pub struct AppError(anyhow::Error);
@@ -79,18 +86,25 @@ impl IntoResponse for AppError {
 type Page = Result<Response, AppError>;
 
 fn not_found() -> Response {
-    (StatusCode::NOT_FOUND, Html("<html><title>404: Not Found</title><body>404: Not Found</body></html>")).into_response()
+    (
+        StatusCode::NOT_FOUND,
+        Html("<html><title>404: Not Found</title><body>404: Not Found</body></html>"),
+    )
+        .into_response()
 }
 
 fn render(state: &AppState, name: &str, ctx: minijinja::Value) -> Page {
     // The prefix comes from the command line, not from users.
-    let ctx = context! { prefix => minijinja::Value::from_safe_string(state.prefix.clone()), ..ctx };
+    let ctx =
+        context! { prefix => minijinja::Value::from_safe_string(state.prefix.clone()), ..ctx };
     Ok(Html(state.templates.get_template(name)?.render(ctx)?).into_response())
 }
 
 /// Path arguments must be word characters (and, for some, `.`, `%`, `-`).
 fn valid(s: &str, extra: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_' || extra.contains(c))
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || extra.contains(c))
 }
 
 #[derive(Deserialize)]
@@ -98,7 +112,9 @@ struct SearchQuery {
     q: Option<String>,
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> Result<T, AppError> {
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> Result<T, AppError> {
     Ok(tokio::task::spawn_blocking(f).await??)
 }
 
@@ -111,7 +127,11 @@ async fn index(State(s): State<AppState>, Query(q): Query<SearchQuery>) -> Page 
         }
         None => Vec::new(),
     };
-    render(&s, "index.html", context! { q => query, search_results => minijinja::value::Serde(&results) })
+    render(
+        &s,
+        "index.html",
+        context! { q => query, search_results => minijinja::value::Serde(&results) },
+    )
 }
 
 async fn api_search(State(s): State<AppState>, Query(q): Query<SearchQuery>) -> Page {
@@ -189,7 +209,8 @@ async fn domain(State(s): State<AppState>, Path(domain): Path<String>) -> Page {
 
 async fn audit(State(s): State<AppState>) -> Page {
     let db = s.db.clone();
-    let (no_json_items, no_warc_items) = blocking(move || Ok((db.get_no_json_jobs()?, db.get_no_warc_jobs()?))).await?;
+    let (no_json_items, no_warc_items) =
+        blocking(move || Ok((db.get_no_json_jobs()?, db.get_no_warc_jobs()?))).await?;
     render(&s, "audit.html", context! { no_json_items, no_warc_items })
 }
 
@@ -220,7 +241,11 @@ async fn stats(State(s): State<AppState>) -> Page {
             }
         })
         .collect();
-    render(&s, "stats.html", context! { daily_stats => minijinja::value::Serde(&rows) })
+    render(
+        &s,
+        "stats.html",
+        context! { daily_stats => minijinja::value::Serde(&rows) },
+    )
 }
 
 /// Formats an integer with thousands separators, like `'{:,}'`.
@@ -250,7 +275,13 @@ async fn costs(State(s): State<AppState>) -> Page {
     let rows = blocking(move || db.get_cost_leaderboard()).await?;
     let results: Vec<(Option<String>, String, String)> = rows
         .into_iter()
-        .map(|(who, size)| (who, thousands(size), thousands_2f(size as f64 / 1_099_511_627_776.0 * 2000.0)))
+        .map(|(who, size)| {
+            (
+                who,
+                thousands(size),
+                thousands_2f(size as f64 / 1_099_511_627_776.0 * 2000.0),
+            )
+        })
         .collect();
     render(&s, "cost_leaderboard.html", context! { results })
 }
@@ -286,7 +317,10 @@ mod tests {
                 }]),
             })
             .unwrap();
-        assert!(html.contains(r#"<a href="/viewer/domain/a%20b.com">a b.com</a>"#), "{html}");
+        assert!(
+            html.contains(r#"<a href="/viewer/domain/a%20b.com">a b.com</a>"#),
+            "{html}"
+        );
         assert!(html.contains(r#"<a href="/viewer/items/">Items</a>"#));
         assert!(html.contains("<title> Homepage  - ArchiveBot Viewer</title>"));
     }

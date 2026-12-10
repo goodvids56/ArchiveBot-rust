@@ -14,9 +14,17 @@ use crate::ruby::{truthy, value_to_s};
 pub fn generate_messages(infos: &[Value]) -> IndexMap<Option<String>, Vec<String>> {
     let mut by_channel: IndexMap<Option<String>, IndexMap<String, Vec<&Value>>> = IndexMap::new();
     for info in infos {
-        let channel = info.get("started_in").and_then(Value::as_str).map(str::to_string);
+        let channel = info
+            .get("started_in")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let user = value_to_s(info.get("started_by"));
-        by_channel.entry(channel).or_default().entry(user).or_default().push(info);
+        by_channel
+            .entry(channel)
+            .or_default()
+            .entry(user)
+            .or_default()
+            .push(info);
     }
 
     by_channel
@@ -53,15 +61,25 @@ mod tests {
 
     #[test]
     fn one_job_for_one_person() {
-        let m = msgs(json!([{"started_by": "foobar", "started_in": "#quux", "url": "http://www.example.org"}]));
-        assert_eq!(m[&ch("#quux")], vec!["foobar: Your job for http://www.example.org has finished."]);
+        let m = msgs(
+            json!([{"started_by": "foobar", "started_in": "#quux", "url": "http://www.example.org"}]),
+        );
+        assert_eq!(
+            m[&ch("#quux")],
+            vec!["foobar: Your job for http://www.example.org has finished."]
+        );
         assert_eq!(m.len(), 1);
     }
 
     #[test]
     fn aborted_job() {
-        let m = msgs(json!([{"started_by": "foobar", "started_in": "#quux", "url": "http://www.example.org", "aborted": true}]));
-        assert_eq!(m[&ch("#quux")], vec!["foobar: Your job for http://www.example.org was aborted."]);
+        let m = msgs(
+            json!([{"started_by": "foobar", "started_in": "#quux", "url": "http://www.example.org", "aborted": true}]),
+        );
+        assert_eq!(
+            m[&ch("#quux")],
+            vec!["foobar: Your job for http://www.example.org was aborted."]
+        );
     }
 
     #[test]
@@ -70,8 +88,14 @@ mod tests {
             {"started_by": "foobar", "started_in": "#quux", "url": "http://www.example.org", "finished_at": 1234567890},
             {"started_by": "quxbaz", "started_in": "#grault", "url": "http://www.example.net", "finished_at": 1234567890}
         ]));
-        assert_eq!(m[&ch("#quux")], vec!["foobar: Your job for http://www.example.org has finished."]);
-        assert_eq!(m[&ch("#grault")], vec!["quxbaz: Your job for http://www.example.net has finished."]);
+        assert_eq!(
+            m[&ch("#quux")],
+            vec!["foobar: Your job for http://www.example.org has finished."]
+        );
+        assert_eq!(
+            m[&ch("#grault")],
+            vec!["quxbaz: Your job for http://www.example.net has finished."]
+        );
     }
 
     #[test]
@@ -84,11 +108,14 @@ mod tests {
         ]));
         let mut got = m[&ch("#quux")].clone();
         got.sort();
-        assert_eq!(got, vec![
-            "foobar: Your job for http://www.example.biz was aborted.",
-            "foobar: Your job for http://www.example.com was aborted.",
-            "foobar: Your job for http://www.example.net has finished.",
-            "foobar: Your job for http://www.example.org has finished.",
-        ]);
+        assert_eq!(
+            got,
+            vec![
+                "foobar: Your job for http://www.example.biz was aborted.",
+                "foobar: Your job for http://www.example.com was aborted.",
+                "foobar: Your job for http://www.example.net has finished.",
+                "foobar: Your job for http://www.example.org has finished.",
+            ]
+        );
     }
 }

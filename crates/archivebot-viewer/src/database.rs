@@ -72,12 +72,19 @@ pub fn parse_datetime(s: &str) -> Option<NaiveDateTime> {
     if let Ok(t) = DateTime::parse_from_rfc3339(s) {
         return Some(t.naive_local());
     }
-    for fmt in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"] {
+    for fmt in [
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+    ] {
         if let Ok(t) = NaiveDateTime::parse_from_str(s, fmt) {
             return Some(t);
         }
     }
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0))
+    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+        .ok()
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
 }
 
 /// What a job's file name says about it.
@@ -93,7 +100,10 @@ pub struct FilenameInfo {
 }
 
 static JOB_FILENAME_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([\w. -]+)-(inf|shallow)-(\d{8})-(\d{6})-?(\w{5})?-?(aborted)?.*\.(json|warc\.gz)").unwrap()
+    Regex::new(
+        r"^([\w. -]+)-(inf|shallow)-(\d{8})-(\d{6})-?(\w{5})?-?(aborted)?.*\.(json|warc\.gz)",
+    )
+    .unwrap()
 });
 
 pub fn parse_filename(filename: &str) -> Option<FilenameInfo> {
@@ -113,7 +123,8 @@ pub fn parse_filename(filename: &str) -> Option<FilenameInfo> {
 /// Turns a search query into a domain fragment: lowercased, without scheme,
 /// `www.` or path, and stripped of unusual characters.
 pub fn normalize_query(query: &str) -> String {
-    static STRIP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"ftp://|https?://|www\.|[^/\w.-]").unwrap());
+    static STRIP: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"ftp://|https?://|www\.|[^/\w.-]").unwrap());
     let q = query.to_lowercase();
     let q = STRIP.replace_all(&q, "");
     q.split('/').next().unwrap_or("").to_string()
@@ -168,8 +179,13 @@ impl Database {
     /// Refreshes the database from the Internet Archive, unless that was
     /// done less than `min_fetch_interval` ago or is already under way.
     pub async fn populate(self: &Arc<Self>, min_fetch_interval: Duration) -> R<()> {
-        let last_update = std::fs::metadata(&self.fetch_sentinel).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-        let fresh = SystemTime::now().duration_since(last_update).map(|d| d < min_fetch_interval).unwrap_or(true);
+        let last_update = std::fs::metadata(&self.fetch_sentinel)
+            .and_then(|m| m.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let fresh = SystemTime::now()
+            .duration_since(last_update)
+            .map(|d| d < min_fetch_interval)
+            .unwrap_or(true);
         if fresh || self.populating.swap(true, Ordering::SeqCst) {
             info!("Not populating database.");
             return Ok(());
@@ -216,7 +232,9 @@ impl Database {
     pub async fn populate_files(&self) -> R<()> {
         let ago = format_datetime((Utc::now() - chrono::Duration::days(3)).naive_utc());
         let ids: Vec<String> = self.with(|conn| {
-            let mut stmt = conn.prepare("SELECT id FROM ia_items WHERE refresh_date IS NULL OR public_date > ?1")?;
+            let mut stmt = conn.prepare(
+                "SELECT id FROM ia_items WHERE refresh_date IS NULL OR public_date > ?1",
+            )?;
             stmt.query_map([&ago], |r| r.get(0))?.collect()
         })?;
         for identifier in ids {
@@ -297,12 +315,15 @@ impl Database {
                 "SELECT f.ia_item_id, f.filename, f.job_id FROM files f
                  WHERE f.filename LIKE '%.json' AND f.job_id IS NOT NULL",
             )?;
-            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
         })?;
         for (identifier, filename, job_id) in rows {
             let json_id = filename.replace(".json", "");
             let known: bool = self.with(|conn| {
-                conn.query_row("SELECT 1 FROM jsons WHERE id = ?1", [&json_id], |_| Ok(())).optional().map(|r| r.is_some())
+                conn.query_row("SELECT 1 FROM jsons WHERE id = ?1", [&json_id], |_| Ok(()))
+                    .optional()
+                    .map(|r| r.is_some())
             })?;
             if known {
                 continue;
@@ -319,14 +340,20 @@ impl Database {
                 error!("{identifier}/{filename} has no URL");
                 continue;
             };
-            let started_by = doc.get("started_by").and_then(Value::as_str).map(str::to_string);
+            let started_by = doc
+                .get("started_by")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             self.with(|conn| {
                 let tx = conn.transaction()?;
                 tx.execute(
                     "INSERT INTO jsons (id, job_id, url, started_by) VALUES (?1, ?2, ?3, ?4)",
                     params![json_id, job_id, url, started_by],
                 )?;
-                tx.execute("UPDATE jobs SET url = ?1 WHERE id = ?2", params![url, job_id])?;
+                tx.execute(
+                    "UPDATE jobs SET url = ?1 WHERE id = ?2",
+                    params![url, job_id],
+                )?;
                 tx.commit()
             })?;
         }
@@ -334,7 +361,11 @@ impl Database {
     }
 
     pub fn get_all_item_names(&self) -> R<Vec<String>> {
-        self.with(|c| c.prepare("SELECT id FROM ia_items ORDER BY id")?.query_map([], |r| r.get(0))?.collect())
+        self.with(|c| {
+            c.prepare("SELECT id FROM ia_items ORDER BY id")?
+                .query_map([], |r| r.get(0))?
+                .collect()
+        })
     }
 
     /// (filename, size, job id), sorted.
@@ -347,7 +378,10 @@ impl Database {
     }
 
     /// (id, domain, url) of jobs whose id starts with `prefix`, sorted.
-    pub fn get_all_jobs_starting_with(&self, prefix: &str) -> R<Vec<(String, String, Option<String>)>> {
+    pub fn get_all_jobs_starting_with(
+        &self,
+        prefix: &str,
+    ) -> R<Vec<(String, String, Option<String>)>> {
         self.with(|c| {
             c.prepare("SELECT id, domain, url FROM jobs WHERE id LIKE ?1 || '%' ORDER BY id")?
                 .query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
@@ -365,7 +399,11 @@ impl Database {
     }
 
     pub fn get_job_url(&self, job_id: &str) -> R<Option<String>> {
-        self.with(|c| c.query_row("SELECT url FROM jobs WHERE id = ?1", [job_id], |r| r.get(0)).optional().map(Option::flatten))
+        self.with(|c| {
+            c.query_row("SELECT url FROM jobs WHERE id = ?1", [job_id], |r| r.get(0))
+                .optional()
+                .map(Option::flatten)
+        })
     }
 
     pub fn get_all_domains_starting_with(&self, prefix: &str) -> R<Vec<String>> {
@@ -392,7 +430,10 @@ impl Database {
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect()
         })?;
-        Ok(rows.into_iter().filter_map(|(d, s)| Some((NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()?, s))).collect())
+        Ok(rows
+            .into_iter()
+            .filter_map(|(d, s)| Some((NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()?, s)))
+            .collect())
     }
 
     /// Jobs whose domain contains the query, then the job whose id is the
@@ -417,11 +458,19 @@ impl Database {
     }
 
     pub fn get_no_json_jobs(&self) -> R<Vec<(String, String)>> {
-        self.with(|c| c.prepare("SELECT id, domain FROM jobs WHERE jsons = 0")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        self.with(|c| {
+            c.prepare("SELECT id, domain FROM jobs WHERE jsons = 0")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })
     }
 
     pub fn get_no_warc_jobs(&self) -> R<Vec<(String, String)>> {
-        self.with(|c| c.prepare("SELECT id, domain FROM jobs WHERE warcs = 0")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        self.with(|c| {
+            c.prepare("SELECT id, domain FROM jobs WHERE warcs = 0")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })
     }
 
     /// (nick, bytes): total size of jobs by the first four letters of who
@@ -433,7 +482,9 @@ impl Database {
                  FROM jobs, jsons WHERE jobs.id = jsons.job_id
                  GROUP BY nick ORDER BY sum_size DESC",
             )?
-            .query_map([], |r| Ok((r.get(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0))))?
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0)))
+            })?
             .collect()
         })
     }
@@ -450,7 +501,8 @@ mod tests {
 
     #[test]
     fn filenames_parse_like_python() {
-        let i = parse_filename("example.com-inf-20150101-123456-abcde-aborted-00000.warc.gz").unwrap();
+        let i =
+            parse_filename("example.com-inf-20150101-123456-abcde-aborted-00000.warc.gz").unwrap();
         assert_eq!(i.domain, "example.com");
         assert_eq!(i.depth, "inf");
         assert_eq!(i.ident.as_deref(), Some("abcde"));
@@ -467,7 +519,10 @@ mod tests {
 
     #[test]
     fn queries_are_normalized() {
-        assert_eq!(normalize_query("HTTPS://www.Example.com/path?x"), "example.com");
+        assert_eq!(
+            normalize_query("HTTPS://www.Example.com/path?x"),
+            "example.com"
+        );
         assert_eq!(normalize_query("ftp://ftp.x.org"), "ftp.x.org");
     }
 
@@ -507,11 +562,23 @@ mod tests {
                 ("abort".to_string(), "other.org".to_string(), None)
             ]
         );
-        assert_eq!(db.get_all_jobs_starting_with("2").unwrap()[0].0, "20150102010203");
+        assert_eq!(
+            db.get_all_jobs_starting_with("2").unwrap()[0].0,
+            "20150102010203"
+        );
         assert_eq!(db.get_job_files("abcde").unwrap().len(), 3);
-        assert_eq!(db.get_daily_stats().unwrap(), vec![(NaiveDate::from_ymd_opt(2015, 1, 2).unwrap(), 117)]);
-        assert_eq!(db.get_no_json_jobs().unwrap(), vec![("abort".to_string(), "other.org".to_string())]);
-        assert_eq!(db.get_cost_leaderboard().unwrap(), vec![(Some("some".to_string()), 110)]);
+        assert_eq!(
+            db.get_daily_stats().unwrap(),
+            vec![(NaiveDate::from_ymd_opt(2015, 1, 2).unwrap(), 117)]
+        );
+        assert_eq!(
+            db.get_no_json_jobs().unwrap(),
+            vec![("abort".to_string(), "other.org".to_string())]
+        );
+        assert_eq!(
+            db.get_cost_leaderboard().unwrap(),
+            vec![(Some("some".to_string()), 110)]
+        );
         let found = db.search("http://www.example.com/foo").unwrap();
         assert_eq!(found[0].result_type, "domain");
         assert_eq!(found[0].domain, "example.com");

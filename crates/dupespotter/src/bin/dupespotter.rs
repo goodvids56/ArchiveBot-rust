@@ -34,7 +34,12 @@ fn get_body(url: &str) -> anyhow::Result<Vec<u8>> {
         return Ok(std::fs::read(fname)?);
     }
     // Like wget --content-on-error: keep the body whatever the status.
-    let body = reqwest::blocking::Client::new().get(url).header("User-Agent", UA).send()?.bytes()?.to_vec();
+    let body = reqwest::blocking::Client::new()
+        .get(url)
+        .header("User-Agent", UA)
+        .send()?
+        .bytes()?
+        .to_vec();
     std::fs::write(&fname, &body)?;
     let mut info = fname.into_os_string();
     info.push(".info.json");

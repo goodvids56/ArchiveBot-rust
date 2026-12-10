@@ -29,7 +29,10 @@ impl DupesDb for DupesInMemory {
     }
 
     fn set_old_url(&self, digest: &[u8], url: &str) {
-        self.digests.lock().unwrap().insert(digest.to_vec(), url.to_string());
+        self.digests
+            .lock()
+            .unwrap()
+            .insert(digest.to_vec(), url.to_string());
     }
 }
 

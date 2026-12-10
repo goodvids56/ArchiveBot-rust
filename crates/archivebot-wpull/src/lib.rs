@@ -60,7 +60,11 @@ pub struct Outcome<T> {
 
 impl<T> Outcome<T> {
     fn new(value: T) -> Self {
-        Outcome { value, messages: Vec::new(), concurrency: None }
+        Outcome {
+            value,
+            messages: Vec::new(),
+            concurrency: None,
+        }
     }
 }
 
@@ -93,11 +97,24 @@ impl Hooks {
     }
 
     pub fn new(redis_url: &str, ident: &str, log_key: &str) -> anyhow::Result<Self> {
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build()?;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()?;
         let shared = SharedConfig::get();
-        let control = Arc::new(rt.block_on(Control::connect(redis_url, shared.log_channel(), shared.pipeline_channel()))?);
+        let control = Arc::new(rt.block_on(Control::connect(
+            redis_url,
+            shared.log_channel(),
+            shared.pipeline_channel(),
+        ))?);
         let settings = Arc::new(Settings::new());
-        let listener = SettingsListener::new(redis_url, settings.clone(), control.clone(), ident, rt.handle().clone());
+        let listener = SettingsListener::new(
+            redis_url,
+            settings.clone(),
+            control.clone(),
+            ident,
+            rt.handle().clone(),
+        );
         listener.start();
         Ok(Hooks {
             rt,
@@ -117,7 +134,8 @@ impl Hooks {
     }
 
     fn log_packet(&self, packet: serde_json::Value) {
-        self.rt.block_on(self.control.log(&packet, &self.ident, &self.log_key));
+        self.rt
+            .block_on(self.control.log(&packet, &self.ident, &self.log_key));
     }
 
     /// Reports an ignored URL (unless reports are suppressed) and returns the
@@ -149,7 +167,12 @@ impl Hooks {
     }
 
     fn ignore_pattern(&self, url: &str, record: &RecordInfo) -> Option<String> {
-        self.settings.ignore_url_p(url, record.level, record.url.as_deref(), record.top_url.as_deref())
+        self.settings.ignore_url_p(
+            url,
+            record.level,
+            record.url.as_deref(),
+            record.top_url.as_deref(),
+        )
     }
 
     pub fn queued_url(&self) {
@@ -172,7 +195,8 @@ impl Hooks {
         content_size: Option<i64>,
     ) -> Outcome<Action> {
         if let Some(size) = content_size {
-            self.rt.block_on(self.control.update_bytes_downloaded(&self.ident, size));
+            self.rt
+                .block_on(self.control.update_bytes_downloaded(&self.ident, size));
         }
 
         if let Some(pattern) = self.ignore_pattern(url, record) {
@@ -196,16 +220,19 @@ impl Hooks {
         let age = self.settings.age();
         if self.last_age.load(Ordering::Relaxed) < age {
             self.last_age.store(age, Ordering::Relaxed);
-            o.messages.push(format!("Settings updated:  {}", self.settings.inspect()));
+            o.messages
+                .push(format!("Settings updated:  {}", self.settings.inspect()));
             o.concurrency = Some(self.settings.concurrency());
         }
 
         // Make sure the settings listener is still running.
         self.listener.check();
-        self.rt.block_on(self.control.flush_item_counts(&self.ident));
+        self.rt
+            .block_on(self.control.flush_item_counts(&self.ident));
 
         if self.settings.aborted() {
-            o.messages.push(format!("Abort received, stopping job  {}", self.ident));
+            o.messages
+                .push(format!("Abort received, stopping job  {}", self.ident));
             o.value = Action::Stop;
         }
         o
@@ -213,7 +240,12 @@ impl Hooks {
 
     /// `handle_pre_response`: skips Icecast/SHOUTcast streams, which never
     /// end.
-    pub fn handle_pre_response(&self, url: &str, version: Option<&str>, fields: &[(String, String)]) -> Outcome<Action> {
+    pub fn handle_pre_response(
+        &self,
+        url: &str,
+        version: Option<&str>,
+        fields: &[(String, String)],
+    ) -> Outcome<Action> {
         let skip = |reason: &str| {
             let mut o = Outcome::new(Action::Finish);
             o.messages.push(self.maybe_log_ignore(url, reason));
@@ -237,7 +269,11 @@ impl Hooks {
     pub fn wait_time(&self) -> f64 {
         let (lo, hi) = self.settings.delay_time_range();
         let (lo, hi) = (lo as f64, hi as f64);
-        let ms = if hi > lo { rand::rng().random_range(lo..=hi) } else { lo };
+        let ms = if hi > lo {
+            rand::rng().random_range(lo..=hi)
+        } else {
+            lo
+        };
         ms / 1000.0
     }
 
@@ -307,7 +343,10 @@ mod tests {
         let d = DupeSpotter::open(None).unwrap();
         let page = b"<html><body>Hello</body></html>";
         assert_eq!(d.check(page, "http://x/a", true), None);
-        assert_eq!(d.check(page, "http://x/b", true).as_deref(), Some("http://x/a"));
+        assert_eq!(
+            d.check(page, "http://x/b", true).as_deref(),
+            Some("http://x/a")
+        );
         assert_eq!(d.check(b"other", "http://x/c", false), None);
     }
 }

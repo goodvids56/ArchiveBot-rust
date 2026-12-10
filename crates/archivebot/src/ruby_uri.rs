@@ -78,8 +78,13 @@ impl RubyUri {
         let mut scheme = None;
         if let Some(colon) = rest.find(':') {
             let candidate = &rest[..colon];
-            let valid = candidate.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
-                && candidate.bytes().all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c));
+            let valid = candidate
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphabetic)
+                && candidate
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c));
             if valid {
                 scheme = Some(candidate.to_ascii_lowercase());
                 rest = &rest[colon + 1..];
@@ -183,7 +188,8 @@ impl RubyUri {
         // Ruby fills in the scheme's default port when none is given; #to_s
         // omits it again, so leaving it unset is equivalent.
 
-        if uri.is_ftp() && uri.opaque.is_none() && uri.host.is_some() && !uri.path.starts_with('/') {
+        if uri.is_ftp() && uri.opaque.is_none() && uri.host.is_some() && !uri.path.starts_with('/')
+        {
             uri.path = format!("/{}", uri.path);
         }
 
@@ -265,22 +271,101 @@ mod tests {
     use super::*;
 
     /// (input, scheme, host, to_s, normalize.to_s) as produced by Ruby 3.3.
-    const VECTORS: &[(&str, Option<&str>, Option<&str>, &str, &str)] = &[
-        ("http://www.example.com", Some("http"), Some("www.example.com"), "http://www.example.com", "http://www.example.com/"),
-        ("HTTP://WWW.Example.COM:80", Some("http"), Some("WWW.Example.COM"), "http://WWW.Example.COM", "http://www.example.com/"),
-        ("https://x.com:443/a?b#c", Some("https"), Some("x.com"), "https://x.com/a?b#c", "https://x.com/a?b#c"),
-        ("http://x.com:8080", Some("http"), Some("x.com"), "http://x.com:8080", "http://x.com:8080/"),
-        ("ftp://ftp.x.org", Some("ftp"), Some("ftp.x.org"), "ftp://ftp.x.org/", "ftp://ftp.x.org/%2F"),
-        ("ftp://ftp.x.org/pub/", Some("ftp"), Some("ftp.x.org"), "ftp://ftp.x.org/pub/", "ftp://ftp.x.org/pub/"),
-        ("http://u:p@x.com/%7Efoo", Some("http"), Some("x.com"), "http://u:p@x.com/%7Efoo", "http://u:p@x.com/%7Efoo"),
-        ("http://[::1]:80/", Some("http"), Some("[::1]"), "http://[::1]/", "http://[::1]/"),
+    type Vector = (
+        &'static str,
+        Option<&'static str>,
+        Option<&'static str>,
+        &'static str,
+        &'static str,
+    );
+    const VECTORS: &[Vector] = &[
+        (
+            "http://www.example.com",
+            Some("http"),
+            Some("www.example.com"),
+            "http://www.example.com",
+            "http://www.example.com/",
+        ),
+        (
+            "HTTP://WWW.Example.COM:80",
+            Some("http"),
+            Some("WWW.Example.COM"),
+            "http://WWW.Example.COM",
+            "http://www.example.com/",
+        ),
+        (
+            "https://x.com:443/a?b#c",
+            Some("https"),
+            Some("x.com"),
+            "https://x.com/a?b#c",
+            "https://x.com/a?b#c",
+        ),
+        (
+            "http://x.com:8080",
+            Some("http"),
+            Some("x.com"),
+            "http://x.com:8080",
+            "http://x.com:8080/",
+        ),
+        (
+            "ftp://ftp.x.org",
+            Some("ftp"),
+            Some("ftp.x.org"),
+            "ftp://ftp.x.org/",
+            "ftp://ftp.x.org/%2F",
+        ),
+        (
+            "ftp://ftp.x.org/pub/",
+            Some("ftp"),
+            Some("ftp.x.org"),
+            "ftp://ftp.x.org/pub/",
+            "ftp://ftp.x.org/pub/",
+        ),
+        (
+            "http://u:p@x.com/%7Efoo",
+            Some("http"),
+            Some("x.com"),
+            "http://u:p@x.com/%7Efoo",
+            "http://u:p@x.com/%7Efoo",
+        ),
+        (
+            "http://[::1]:80/",
+            Some("http"),
+            Some("[::1]"),
+            "http://[::1]/",
+            "http://[::1]/",
+        ),
         ("foo", None, None, "foo", "foo"),
         ("http:foo", Some("http"), None, "http:foo", "http:foo"),
-        ("http://x.com:/p", Some("http"), Some("x.com"), "http://x.com/p", "http://x.com/p"),
+        (
+            "http://x.com:/p",
+            Some("http"),
+            Some("x.com"),
+            "http://x.com/p",
+            "http://x.com/p",
+        ),
         ("http://", Some("http"), Some(""), "http://", "http:///"),
-        ("http://x.com:0080/", Some("http"), Some("x.com"), "http://x.com/", "http://x.com/"),
-        ("http://x.com?q", Some("http"), Some("x.com"), "http://x.com?q", "http://x.com/?q"),
-        ("http://Ex.com/../a/./b", Some("http"), Some("Ex.com"), "http://Ex.com/../a/./b", "http://ex.com/../a/./b"),
+        (
+            "http://x.com:0080/",
+            Some("http"),
+            Some("x.com"),
+            "http://x.com/",
+            "http://x.com/",
+        ),
+        (
+            "http://x.com?q",
+            Some("http"),
+            Some("x.com"),
+            "http://x.com?q",
+            "http://x.com/?q",
+        ),
+        (
+            "http://Ex.com/../a/./b",
+            Some("http"),
+            Some("Ex.com"),
+            "http://Ex.com/../a/./b",
+            "http://ex.com/../a/./b",
+        ),
     ];
 
     const INVALID: &[&str] = &[
@@ -301,7 +386,11 @@ mod tests {
             assert_eq!(uri.scheme.as_deref(), scheme, "scheme of {input}");
             assert_eq!(uri.host.as_deref(), host, "host of {input}");
             assert_eq!(uri.to_string(), to_s, "to_s of {input}");
-            assert_eq!(uri.normalize().to_string(), normalized, "normalize of {input}");
+            assert_eq!(
+                uri.normalize().to_string(),
+                normalized,
+                "normalize of {input}"
+            );
         }
     }
 

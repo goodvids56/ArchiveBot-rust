@@ -10,7 +10,11 @@ fn err(e: anyhow::Error) -> PyErr {
 }
 
 fn record(level: Option<i64>, url: Option<String>, top_url: Option<String>) -> RecordInfo {
-    RecordInfo { level, url, top_url }
+    RecordInfo {
+        level,
+        url,
+        top_url,
+    }
 }
 
 /// Hooks for one job; see `wpull_hooks.py`.
@@ -27,7 +31,9 @@ fn action(o: Outcome<Action>) -> ActionResult {
 impl PyHooks {
     #[new]
     fn new(py: Python<'_>, redis_url: String, ident: String, log_key: String) -> PyResult<Self> {
-        py.detach(|| crate::Hooks::new(&redis_url, &ident, &log_key)).map(PyHooks).map_err(err)
+        py.detach(|| crate::Hooks::new(&redis_url, &ident, &log_key))
+            .map(PyHooks)
+            .map_err(err)
     }
 
     #[staticmethod]
@@ -46,7 +52,10 @@ impl PyHooks {
         top_url: Option<String>,
         verdict: bool,
     ) -> (bool, Vec<String>) {
-        let o = py.detach(|| self.0.accept_url(&url, &record(level, record_url, top_url), verdict));
+        let o = py.detach(|| {
+            self.0
+                .accept_url(&url, &record(level, record_url, top_url), verdict)
+        });
         (o.value, o.messages)
     }
 
@@ -73,7 +82,13 @@ impl PyHooks {
         content_size: Option<i64>,
     ) -> ActionResult {
         action(py.detach(|| {
-            self.0.handle_result(&url, &record(level, record_url, top_url), statcode, error.as_deref(), content_size)
+            self.0.handle_result(
+                &url,
+                &record(level, record_url, top_url),
+                statcode,
+                error.as_deref(),
+                content_size,
+            )
         }))
     }
 
@@ -85,7 +100,10 @@ impl PyHooks {
         version: Option<String>,
         fields: Vec<(String, String)>,
     ) -> ActionResult {
-        action(py.detach(|| self.0.handle_pre_response(&url, version.as_deref(), &fields)))
+        action(py.detach(|| {
+            self.0
+                .handle_pre_response(&url, version.as_deref(), &fields)
+        }))
     }
 
     fn wait_time(&self) -> f64 {
@@ -114,7 +132,9 @@ impl PyDupeSpotter {
     #[new]
     #[pyo3(signature = (dupes_db=None))]
     fn new(dupes_db: Option<String>) -> PyResult<Self> {
-        crate::DupeSpotter::open(dupes_db.as_deref()).map(PyDupeSpotter).map_err(err)
+        crate::DupeSpotter::open(dupes_db.as_deref())
+            .map(PyDupeSpotter)
+            .map_err(err)
     }
 
     /// Returns the URL this page duplicates, or None (recording the page).

@@ -14,17 +14,33 @@ pub struct Summary {
 impl Summary {
     pub async fn run(redis: &ConnectionManager) -> redis::RedisResult<Self> {
         let mut con = redis.clone();
-        let (pending, working, completed, aborted, failed): (i64, i64, Option<String>, Option<String>, Option<String>) =
-            redis::pipe()
-                .cmd("LLEN").arg("pending")
-                .cmd("LLEN").arg("working")
-                .cmd("GET").arg("jobs_completed")
-                .cmd("GET").arg("jobs_aborted")
-                .cmd("GET").arg("jobs_failed")
-                .query_async(&mut con)
-                .await?;
+        let (pending, working, completed, aborted, failed): (
+            i64,
+            i64,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        ) = redis::pipe()
+            .cmd("LLEN")
+            .arg("pending")
+            .cmd("LLEN")
+            .arg("working")
+            .cmd("GET")
+            .arg("jobs_completed")
+            .cmd("GET")
+            .arg("jobs_aborted")
+            .cmd("GET")
+            .arg("jobs_failed")
+            .query_async(&mut con)
+            .await?;
         let or0 = |v: Option<String>| v.unwrap_or_else(|| "0".to_string());
-        Ok(Summary { pending, working, completed: or0(completed), aborted: or0(aborted), failed: or0(failed) })
+        Ok(Summary {
+            pending,
+            working,
+            completed: or0(completed),
+            aborted: or0(aborted),
+            failed: or0(failed),
+        })
     }
 }
 

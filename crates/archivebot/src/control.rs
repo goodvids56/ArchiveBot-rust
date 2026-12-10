@@ -75,7 +75,11 @@ redis.call('publish', log_channel, ident)
 ///
 /// A named queue `pending:NAME` applies if NAME is a substring of the
 /// pipeline's nickname.  `!ao`-only pipelines check only `pending-ao`.
-pub fn candidate_queues(named_queues: &BTreeSet<String>, pipeline_nick: &str, ao_only: bool) -> Vec<String> {
+pub fn candidate_queues(
+    named_queues: &BTreeSet<String>,
+    pipeline_nick: &str,
+    ao_only: bool,
+) -> Vec<String> {
     if ao_only {
         return vec!["pending-ao".to_string()];
     }
@@ -119,8 +123,16 @@ pub struct Control {
 }
 
 impl Control {
-    pub async fn connect(redis_url: &str, log_channel: &str, pipeline_channel: &str) -> Result<Self> {
-        Ok(Self::new(redis_util::connect(redis_url).await?, log_channel, pipeline_channel))
+    pub async fn connect(
+        redis_url: &str,
+        log_channel: &str,
+        pipeline_channel: &str,
+    ) -> Result<Self> {
+        Ok(Self::new(
+            redis_util::connect(redis_url).await?,
+            log_channel,
+            pipeline_channel,
+        ))
     }
 
     pub fn new(redis: ConnectionManager, log_channel: &str, pipeline_channel: &str) -> Self {
@@ -144,8 +156,12 @@ impl Control {
         let mut cursor: u64 = 0;
         let mut out = BTreeSet::new();
         loop {
-            let (next, keys): (u64, Vec<String>) =
-                redis::cmd("SCAN").arg(cursor).arg("MATCH").arg("pending:*").query_async(&mut con).await?;
+            let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+                .arg(cursor)
+                .arg("MATCH")
+                .arg("pending:*")
+                .query_async(&mut con)
+                .await?;
             out.extend(keys);
             if next == 0 {
                 return Ok(out);
@@ -165,7 +181,10 @@ impl Control {
         let named = self.all_named_pending_queues().await?;
         for queue in candidate_queues(&named, pipeline_nick, ao_only) {
             if let Some(ident) = self.dequeue_item(&queue).await? {
-                return self.complete_reservation(&ident, pipeline_id).await.map(Some);
+                return self
+                    .complete_reservation(&ident, pipeline_id)
+                    .await
+                    .map(Some);
             }
         }
         Ok(None)
@@ -173,10 +192,18 @@ impl Control {
 
     pub async fn dequeue_item(&self, queue: &str) -> Result<Option<String>> {
         let mut con = self.con();
-        redis::cmd("RPOPLPUSH").arg(queue).arg("working").query_async(&mut con).await
+        redis::cmd("RPOPLPUSH")
+            .arg(queue)
+            .arg("working")
+            .query_async(&mut con)
+            .await
     }
 
-    async fn complete_reservation(&self, ident: &str, pipeline_id: &str) -> Result<(String, HashMap<String, String>)> {
+    async fn complete_reservation(
+        &self,
+        ident: &str,
+        pipeline_id: &str,
+    ) -> Result<(String, HashMap<String, String>)> {
         let mut con = self.con();
         redis::cmd("HSET")
             .arg(ident)
@@ -186,34 +213,61 @@ impl Control {
             .arg(pipeline_id)
             .exec_async(&mut con)
             .await?;
-        let data = redis::cmd("HGETALL").arg(ident).query_async(&mut con).await?;
+        let data = redis::cmd("HGETALL")
+            .arg(ident)
+            .query_async(&mut con)
+            .await?;
         Ok((ident.to_string(), data))
     }
 
     pub async fn heartbeat(&self, ident: &str) {
         let mut con = self.con();
-        let _: Result<()> = redis::cmd("HINCRBY").arg(ident).arg("heartbeat").arg(1).exec_async(&mut con).await;
+        let _: Result<()> = redis::cmd("HINCRBY")
+            .arg(ident)
+            .arg("heartbeat")
+            .arg(1)
+            .exec_async(&mut con)
+            .await;
     }
 
     /// Records the total size of the given WARC files.
-    pub async fn set_warc_size(&self, ident: &str, warc_paths: &[impl AsRef<Path>]) -> anyhow::Result<()> {
+    pub async fn set_warc_size(
+        &self,
+        ident: &str,
+        warc_paths: &[impl AsRef<Path>],
+    ) -> anyhow::Result<()> {
         let mut size = 0u64;
         for p in warc_paths {
             size += std::fs::metadata(p)?.len();
         }
         let mut con = self.con();
-        redis::cmd("HSET").arg(ident).arg("warc_size").arg(size).exec_async(&mut con).await?;
+        redis::cmd("HSET")
+            .arg(ident)
+            .arg("warc_size")
+            .arg(size)
+            .exec_async(&mut con)
+            .await?;
         Ok(())
     }
 
     pub async fn is_aborted(&self, ident: &str) -> Result<bool> {
         let mut con = self.con();
-        let v: Option<String> = redis::cmd("HGET").arg(ident).arg("aborted").query_async(&mut con).await?;
+        let v: Option<String> = redis::cmd("HGET")
+            .arg(ident)
+            .arg("aborted")
+            .query_async(&mut con)
+            .await?;
         Ok(v.is_some())
     }
 
     /// Marks a job finished, announces it, and sets its expiry.
-    pub async fn mark_done(&self, ident: &str, log_key: &str, info: &Value, expire_time: i64) -> Result<()> {
+    pub async fn mark_done(
+        &self,
+        ident: &str,
+        log_key: &str,
+        info: &Value,
+        expire_time: i64,
+    ) -> Result<()> {
         let mut con = self.con();
         self.mark_done
             .key(ident)
@@ -228,7 +282,11 @@ impl Control {
 
     pub async fn mark_aborted(&self, ident: &str) -> Result<()> {
         let mut con = self.con();
-        self.mark_aborted.key(ident).arg(&self.log_channel).invoke_async::<()>(&mut con).await
+        self.mark_aborted
+            .key(ident)
+            .arg(&self.log_channel)
+            .invoke_async::<()>(&mut con)
+            .await
     }
 
     pub async fn update_bytes_downloaded(&self, ident: &str, size: i64) {
@@ -238,7 +296,12 @@ impl Control {
             o.bytes
         };
         let mut con = self.con();
-        let r: Result<()> = redis::cmd("HINCRBY").arg(ident).arg("bytes_downloaded").arg(amount).exec_async(&mut con).await;
+        let r: Result<()> = redis::cmd("HINCRBY")
+            .arg(ident)
+            .arg("bytes_downloaded")
+            .arg(amount)
+            .exec_async(&mut con)
+            .await;
         if r.is_ok() {
             self.outstanding.lock().unwrap().bytes -= amount;
         }
@@ -260,12 +323,22 @@ impl Control {
             (o.items_downloaded, o.items_queued)
         };
         let mut con = self.con();
-        let r: Result<()> = redis::cmd("HINCRBY").arg(ident).arg("items_downloaded").arg(downloaded).exec_async(&mut con).await;
+        let r: Result<()> = redis::cmd("HINCRBY")
+            .arg(ident)
+            .arg("items_downloaded")
+            .arg(downloaded)
+            .exec_async(&mut con)
+            .await;
         if r.is_err() {
             return;
         }
         self.outstanding.lock().unwrap().items_downloaded -= downloaded;
-        let r: Result<()> = redis::cmd("HINCRBY").arg(ident).arg("items_queued").arg(queued).exec_async(&mut con).await;
+        let r: Result<()> = redis::cmd("HINCRBY")
+            .arg(ident)
+            .arg("items_queued")
+            .arg(queued)
+            .exec_async(&mut con)
+            .await;
         if r.is_ok() {
             self.outstanding.lock().unwrap().items_queued -= queued;
         }
@@ -280,9 +353,16 @@ impl Control {
             hset.arg(*k).arg(v);
         }
         let _: Result<()> = redis::pipe()
-            .add_command(hset).ignore()
-            .cmd("SADD").arg("pipelines").arg(pipeline_id).ignore()
-            .cmd("PUBLISH").arg(&self.pipeline_channel).arg(pipeline_id).ignore()
+            .add_command(hset)
+            .ignore()
+            .cmd("SADD")
+            .arg("pipelines")
+            .arg(pipeline_id)
+            .ignore()
+            .cmd("PUBLISH")
+            .arg(&self.pipeline_channel)
+            .arg(pipeline_id)
+            .ignore()
             .exec_async(&mut con)
             .await;
     }
@@ -290,9 +370,17 @@ impl Control {
     pub async fn unregister_pipeline(&self, pipeline_id: &str) {
         let mut con = self.con();
         let _: Result<()> = redis::pipe()
-            .cmd("DEL").arg(pipeline_id).ignore()
-            .cmd("SREM").arg("pipelines").arg(pipeline_id).ignore()
-            .cmd("PUBLISH").arg(&self.pipeline_channel).arg(pipeline_id).ignore()
+            .cmd("DEL")
+            .arg(pipeline_id)
+            .ignore()
+            .cmd("SREM")
+            .arg("pipelines")
+            .arg(pipeline_id)
+            .ignore()
+            .cmd("PUBLISH")
+            .arg(&self.pipeline_channel)
+            .arg(pipeline_id)
+            .ignore()
             .exec_async(&mut con)
             .await;
     }
@@ -315,7 +403,13 @@ impl Control {
 
     pub async fn get_url_file(&self, ident: &str) -> Option<String> {
         let mut con = self.con();
-        redis::cmd("HGET").arg(ident).arg("url_file").query_async(&mut con).await.ok().flatten()
+        redis::cmd("HGET")
+            .arg(ident)
+            .arg("url_file")
+            .query_async(&mut con)
+            .await
+            .ok()
+            .flatten()
     }
 
     pub async fn get_settings(&self, ident: &str) -> Result<RawSettings> {
@@ -345,7 +439,10 @@ impl Control {
             ignore_patterns: Vec::new(),
         };
         if let Some(key) = next() {
-            s.ignore_patterns = redis::cmd("SMEMBERS").arg(key).query_async(&mut con).await?;
+            s.ignore_patterns = redis::cmd("SMEMBERS")
+                .arg(key)
+                .query_async(&mut con)
+                .await?;
         }
         Ok(s)
     }
@@ -356,15 +453,22 @@ mod tests {
     use super::*;
 
     fn named() -> BTreeSet<String> {
-        ["pending:internetcentrum", "pending:reddit-over18", "pending:ovhca1-47"]
-            .into_iter()
-            .map(String::from)
-            .collect()
+        [
+            "pending:internetcentrum",
+            "pending:reddit-over18",
+            "pending:ovhca1-47",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect()
     }
 
     #[test]
     fn selects_exact_match_on_nick() {
-        assert_eq!(candidate_queues(&named(), "ovhca1-47", false), vec!["pending:ovhca1-47", "pending-ao", "pending"]);
+        assert_eq!(
+            candidate_queues(&named(), "ovhca1-47", false),
+            vec!["pending:ovhca1-47", "pending-ao", "pending"]
+        );
     }
 
     #[test]
@@ -377,6 +481,9 @@ mod tests {
 
     #[test]
     fn only_checks_pending_ao_if_ao_only() {
-        assert_eq!(candidate_queues(&named(), "ovhca1-reddit-over18-55", true), vec!["pending-ao"]);
+        assert_eq!(
+            candidate_queues(&named(), "ovhca1-reddit-over18-55", true),
+            vec!["pending-ao"]
+        );
     }
 }
