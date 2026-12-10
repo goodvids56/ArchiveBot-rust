@@ -11,13 +11,14 @@ members = [
     "crates/archivebot-viewer",
     "crates/dupespotter",
     "crates/archivebot-integration",
+    "crates/archivebot-bench",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-rust-version = "1.85"
+rust-version = "1.89"
 repository = "https://github.com/goodvids56/ArchiveBot-rust"
 
 [workspace.dependencies]

@@ -22,7 +22,23 @@ fn should_upload(basename: &str) -> bool {
             || basename.ends_with(".txt"))
 }
 
+const USAGE: &str = "\
+Uploads finished WARCs with rsync, removing each file once uploaded
+
+Usage: archivebot-uploader [DIRECTORY]
+
+DIRECTORY defaults to $FINISHED_WARCS_DIR.
+
+Environment:
+  RSYNC_URL       rsync destination, e.g. rsync://host/module/ (required)
+  RSYNC_PASSWORD  passed through to rsync
+";
+
 fn main() -> anyhow::Result<()> {
+    if std::env::args().skip(1).any(|a| a == "-h" || a == "--help") {
+        print!("{USAGE}");
+        return Ok(());
+    }
     let directory: PathBuf = match std::env::args_os().nth(1) {
         Some(d) => d.into(),
         None => std::env::var_os("FINISHED_WARCS_DIR")

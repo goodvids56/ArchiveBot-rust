@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (Python extension)
+        run: cargo clippy -p archivebot-wpull --features python --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+      - name: Build the Python extension
+        run: |
+          cargo build -p archivebot-wpull --features python
+          mkdir -p ext
+          cp target/debug/libarchivebot_wpull.so ext/archivebot_wpull.abi3.so
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Smoke-test the Python extension
+        run: python crates/archivebot-wpull/smoke_test.py ext redis://localhost:6379/0
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - name: Check with the minimum supported Rust
+        run: cargo check --workspace --all-targets

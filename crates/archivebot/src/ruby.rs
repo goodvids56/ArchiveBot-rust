@@ -15,11 +15,11 @@ pub fn to_i(s: &str) -> i64 {
     let bytes = s.as_bytes();
     let mut i = 0;
     let mut negative = false;
-    if let Some(&c) = bytes.first() {
-        if c == b'-' || c == b'+' {
-            negative = c == b'-';
-            i = 1;
-        }
+    if let Some(&c) = bytes.first()
+        && (c == b'-' || c == b'+')
+    {
+        negative = c == b'-';
+        i = 1;
     }
     let mut value: i64 = 0;
     let mut seen_digit = false;

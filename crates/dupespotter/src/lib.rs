@@ -85,17 +85,20 @@ fn replace(body: Vec<u8>, needle: &[u8], with: &[u8]) -> Vec<u8> {
         // called with x == b"" here, which leaves the body unchanged.
         return body;
     }
-    let mut out = Vec::with_capacity(body.len());
-    let mut i = 0;
-    while i < body.len() {
-        if body[i..].starts_with(needle) {
-            out.extend_from_slice(with);
-            i += needle.len();
-        } else {
-            out.push(body[i]);
-            i += 1;
-        }
+    let mut matches = memchr::memmem::find_iter(&body, needle).peekable();
+    if matches.peek().is_none() {
+        return body;
     }
+    // find_iter reports non-overlapping matches, left to right, as
+    // bytes.replace does.
+    let mut out = Vec::with_capacity(body.len());
+    let mut last = 0;
+    for start in matches {
+        out.extend_from_slice(&body[last..start]);
+        out.extend_from_slice(with);
+        last = start + needle.len();
+    }
+    out.extend_from_slice(&body[last..]);
     out
 }
 
@@ -137,15 +140,14 @@ pub fn kill_path(path: &str, body: Vec<u8>) -> Vec<u8> {
 /// The path and query of a URL, split the way Python's `urlsplit` does.
 pub fn split_path_query(url: &str) -> (&str, &str) {
     let mut rest = url;
-    if let Some(i) = rest.find(':') {
-        if i > 0
-            && rest.as_bytes()[0].is_ascii_alphabetic()
-            && rest[..i]
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c))
-        {
-            rest = &rest[i + 1..];
-        }
+    if let Some(i) = rest.find(':')
+        && i > 0
+        && rest.as_bytes()[0].is_ascii_alphabetic()
+        && rest[..i]
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c))
+    {
+        rest = &rest[i + 1..];
     }
     if let Some(after) = rest.strip_prefix("//") {
         let end = after.find(['/', '?', '#']).unwrap_or(after.len());
@@ -163,7 +165,7 @@ static HTML_COMMENT: LazyLock<Regex> = LazyLock::new(|| re_dotall(r"<!--.{1,4000
 /// Returns a post-processed page body that excludes irrelevant content that
 /// would prevent duplicate pages from being detected as duplicates.
 pub fn process_body(body: &[u8], url: &str) -> Vec<u8> {
-    let drupal = body.windows(6).any(|w| w == b"Drupal");
+    let drupal = memchr::memmem::find(body, b"Drupal").is_some();
     let mut body = body.to_vec();
 
     let (raw_path, query) = split_path_query(url);

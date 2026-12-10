@@ -249,10 +249,10 @@ impl std::fmt::Display for RubyUri {
             if let Some(h) = &self.host {
                 f.write_str(h)?;
             }
-            if let Some(p) = self.port {
-                if Some(p) != default_port(self.scheme.as_deref()) {
-                    write!(f, ":{p}")?;
-                }
+            if let Some(p) = self.port
+                && Some(p) != default_port(self.scheme.as_deref())
+            {
+                write!(f, ":{p}")?;
             }
             f.write_str(&self.path)?;
             if let Some(q) = &self.query {

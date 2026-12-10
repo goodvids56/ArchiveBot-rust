@@ -145,6 +145,11 @@ pub fn url_pattern(schemes: &[String]) -> Regex {
 /// Every command in `text`, in handler order.
 pub fn parse(text: &str, status_url: &Regex) -> Vec<Command> {
     let mut out = Vec::new();
+    // Every pattern is anchored at a leading "!", so ordinary chatter can
+    // skip the regexes entirely.
+    if !text.starts_with('!') {
+        return out;
+    }
     let archive = |re: &Regex, shallow, url_file| {
         caps(re, text).map(|c| {
             let mut c = c.into_iter();

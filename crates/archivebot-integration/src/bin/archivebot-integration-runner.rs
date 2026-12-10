@@ -80,6 +80,12 @@ fn glob_count(dir: &str, short_ident: &str, suffix: &str) -> usize {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    if std::env::args().skip(1).any(|a| a == "-h" || a == "--help") {
+        println!("Runs ArchiveBot end to end against an IRC server on 127.0.0.1:6667\n");
+        println!("Usage: archivebot-integration-runner [TEST_DIR]\n");
+        println!("TEST_DIR holds the run_*.sh scripts (default: test). Exits with 42 on failure.");
+        return Ok(());
+    }
     let test_dir: PathBuf = std::env::args_os()
         .nth(1)
         .map(Into::into)
